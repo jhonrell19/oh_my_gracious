@@ -1,1689 +1,1272 @@
 'use strict';
+/*
+ * Oh My Gracious — AR Nail Try-On v4
+ *  - MediaPipe Hands (tracking) + YOLOv8-seg ONNX (nail pixels)
+ *  - Per-nail rendering: each mask is dilated/feathered once, painted once (cached),
+ *    then warped to the tracked finger every frame (no full-frame compositing).
+ *  - Frames are rendered together with the landmarks that belong to them (no swim/lag).
+ *  - One-Euro landmark smoothing, per-finger styles, finishes, nail art, photo mode.
+ */
+(() => {
+const $ = id => document.getElementById(id);
+const guest = document.body.dataset.arGuest === 'yes';
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const normAngle = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+const mk = (w = 1, h = 1) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
-const video = document.getElementById('inputVideo');
-const canvas = document.getElementById('threeCanvas');
-const ctx = canvas.getContext('2d', { alpha: false });
-
-const startBtn = document.getElementById('startBtn');
-const captureBtn = document.getElementById('captureBtn');
-const saveBtn = document.getElementById('saveBtn');
-const capturedImage = document.getElementById('capturedImage');
-
-const designNameInput = document.getElementById('designName');
-const nailColorInput = document.getElementById('nailColor');
-const nailFinishInput = document.getElementById('nailFinish');
-const polishStrengthInput = document.getElementById('polishStrength');
-const detectionConfidenceInput = document.getElementById('detectionConfidence');
-const maskThresholdInput = document.getElementById('maskThreshold');
-const coverageBoostInput = document.getElementById('coverageBoost');
-const edgeSoftnessInput = document.getElementById('edgeSoftness');
-const showMaskInput = document.getElementById('showMask');
-
-const nailShapeInput = document.getElementById('nailShape');
-const nailSizeInput = document.getElementById('nailSize');
-const verticalOffsetInput = document.getElementById('verticalOffset');
-const nailDepthInput = document.getElementById('nailDepth');
-const useFallbackInput = document.getElementById('useFallback');
-const showDebugInput = document.getElementById('showDebug');
-
-const arMessage = document.getElementById('arMessage');
-const arGuide = document.getElementById('arGuide');
-const aiStatus = document.getElementById('aiStatus');
-const aiMetrics = document.getElementById('aiMetrics');
-const aiStatusDot = document.getElementById('aiStatusDot');
-const modelProgressWrap = document.getElementById('modelProgressWrap');
-const modelProgressBar = document.getElementById('modelProgressBar');
-const trackingStatus = document.getElementById('trackingStatus');
-const nailCount = document.getElementById('nailCount');
-const inferenceTime = document.getElementById('inferenceTime');
-
-const strengthValue = document.getElementById('strengthValue');
-const confidenceValue = document.getElementById('confidenceValue');
-const thresholdValue = document.getElementById('thresholdValue');
-const boostValue = document.getElementById('boostValue');
-const softnessValue = document.getElementById('softnessValue');
-
+/* ------------------------------------------------------------------ config */
+const AR_BUILD = 'mobile3';
+const MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+const FRAME_INTERVAL = 1000 / (MOBILE ? 24 : 30);
+function processingSize(w,h,limit) {
+  const k=Math.min(1,limit/Math.max(w,h));
+  return [Math.max(1,Math.round(w*k)),Math.max(1,Math.round(h*k))];
+}
+function inferenceRest(elapsed) { return clamp(elapsed*(MOBILE ? .75 : .30),120,MOBILE ? 1000 : 500); }
 const MODEL_SIZE = 768;
 const MODEL_PATH = 'models/nail-seg.onnx';
-const AI_INTERVAL_MS = 180;
-const MAX_DETECTIONS = 8;
+const AI_INTERVAL_MS = 350;
+const MASK_HOLD_MS = 1600;
+const MAX_DETECTIONS = 10;
 const NMS_THRESHOLD = 0.45;
+const MASK_PAD = 14;                       // px around each mask crop (room for dilation + blur)
+const MEDIAPIPE_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/';
+const ORT_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+const QUALITY = { fast: [640, 480], balanced: [960, 720], sharp: [1280, 960] };
+const FINISHES = ['natural', 'glossy', 'matte', 'chrome', 'pearl', 'cateye', 'glitter', 'holo'];
+const ARTS = ['solid', 'french', 'ombre'];
+const SHINY = new Set(['glossy', 'chrome', 'pearl', 'cateye', 'glitter', 'holo']);
 
-const frameCanvas = document.createElement('canvas');
-const frameCtx = frameCanvas.getContext('2d');
-const inferenceCanvas = document.createElement('canvas');
-const inferenceCtx = inferenceCanvas.getContext('2d', { willReadFrequently: true });
-const liveMaskCanvas = document.createElement('canvas');
-const liveMaskCtx = liveMaskCanvas.getContext('2d');
-const expandedMaskCanvas = document.createElement('canvas');
-const expandedMaskCtx = expandedMaskCanvas.getContext('2d');
-const featherMaskCanvas = document.createElement('canvas');
-const featherMaskCtx = featherMaskCanvas.getContext('2d');
-const polishCanvas = document.createElement('canvas');
-const polishCtx = polishCanvas.getContext('2d');
-
-const modelMaskCanvas = document.createElement('canvas');
-modelMaskCanvas.width = MODEL_SIZE;
-modelMaskCanvas.height = MODEL_SIZE;
-const modelMaskCtx = modelMaskCanvas.getContext('2d');
-
-const smallMaskCanvas = document.createElement('canvas');
-const smallMaskCtx = smallMaskCanvas.getContext('2d');
-
-const originalMaskCanvas = document.createElement('canvas');
-const originalMaskCtx = originalMaskCanvas.getContext('2d');
-
-let hands = null;
-let camera = null;
-let ortSession = null;
-let aiReady = false;
-let aiBusy = false;
-let aiComponents = [];
-let lastAiRunAt = 0;
-let latestImage = null;
-let lastLandmarks = null;
-let currentFrameWidth = 0;
-let currentFrameHeight = 0;
-let lastModelError = '';
-
-const fingers = [
-  { name: 'thumb', tip: 4, dip: 3, pip: 2, widthBoost: 1.45, heightBoost: 1.10, shift: 0.22 },
-  { name: 'index', tip: 8, dip: 7, pip: 6, widthBoost: 1.25, heightBoost: 1.15, shift: 0.25 },
-  { name: 'middle', tip: 12, dip: 11, pip: 10, widthBoost: 1.30, heightBoost: 1.20, shift: 0.25 },
-  { name: 'ring', tip: 16, dip: 15, pip: 14, widthBoost: 1.20, heightBoost: 1.15, shift: 0.25 },
-  { name: 'pinky', tip: 20, dip: 19, pip: 18, widthBoost: 1.05, heightBoost: 1.00, shift: 0.25 }
+const FINGERS = [
+  { name: 'Thumb',  tip: 4,  dip: 3,  pip: 2,  thumb: true,  wBoost: 1.45, hBoost: 1.10, shift: 0.22 },
+  { name: 'Index',  tip: 8,  dip: 7,  pip: 6,  wBoost: 1.25, hBoost: 1.15, shift: 0.25 },
+  { name: 'Middle', tip: 12, dip: 11, pip: 10, wBoost: 1.30, hBoost: 1.20, shift: 0.25 },
+  { name: 'Ring',   tip: 16, dip: 15, pip: 14, wBoost: 1.20, hBoost: 1.15, shift: 0.25 },
+  { name: 'Pinky',  tip: 20, dip: 19, pip: 18, wBoost: 1.05, hBoost: 1.00, shift: 0.25 }
 ];
 
-const smoothNails = new Array(5).fill(null).map(() => ({
-  x: 0, y: 0, w: 0, h: 0, angle: 0, ready: false
-}));
+/* Shade library (original names). f = default finish. */
+const FAMILIES = [['all', 'All'], ['nude', 'Nudes'], ['pink', 'Pinks'], ['red', 'Reds'], ['berry', 'Berries'],
+  ['deep', 'Deep'], ['cool', 'Blues & Greens'], ['metal', 'Metallics'], ['fx', 'Effects']];
+const SHADES = [
+  ['Cashmere', '#e7c3b0', 'natural', 'nude'], ['Oat Milk', '#ead3c1', 'natural', 'nude'], ['Warm Sand', '#d9ab8f', 'glossy', 'nude'],
+  ['Toffee Cream', '#c68f6f', 'glossy', 'nude'], ['Mocha Silk', '#a8715a', 'glossy', 'nude'],
+  ['Ballet Slipper', '#f4cfd6', 'natural', 'pink'], ['Soft Petal', '#eab5bf', 'glossy', 'pink'], ['Rose Quartz', '#d98a9b', 'glossy', 'pink'],
+  ['Peony', '#e56b8f', 'glossy', 'pink'], ['Hot Orchid', '#d63b8a', 'glossy', 'pink'], ['Bubblegum', '#f58fb8', 'glossy', 'pink'],
+  ['Classic Cherry', '#c8102e', 'glossy', 'red'], ['Poppy', '#e8452c', 'glossy', 'red'], ['Brick Rose', '#b0524f', 'glossy', 'red'], ['Garnet', '#8b1a2b', 'glossy', 'red'],
+  ['Raspberry', '#b0245a', 'glossy', 'berry'], ['Mulberry', '#7a2e4e', 'glossy', 'berry'], ['Plum Velvet', '#5d2a4a', 'matte', 'berry'], ['Wine Noir', '#4a1423', 'glossy', 'berry'],
+  ['Ink', '#1b1b22', 'glossy', 'deep'], ['Charcoal Matte', '#3a3a40', 'matte', 'deep'], ['Espresso', '#3b2620', 'glossy', 'deep'],
+  ['Sky Mist', '#a9c8e8', 'glossy', 'cool'], ['Sage', '#9bb09a', 'matte', 'cool'], ['Lilac', '#c3aedb', 'glossy', 'cool'], ['Deep Teal', '#1f5c63', 'glossy', 'cool'], ['Cobalt', '#2b4fb8', 'glossy', 'cool'],
+  ['Rose Gold Chrome', '#d9a39a', 'chrome', 'metal'], ['Champagne Chrome', '#e3cfa6', 'chrome', 'metal'], ['Silver Mirror', '#c9ccd2', 'chrome', 'metal'], ['Gold Leaf', '#cfa23a', 'chrome', 'metal'],
+  ['Moonstone Pearl', '#e9e1ea', 'pearl', 'fx'], ['Opal Shell', '#f1d9d4', 'pearl', 'fx'], ['Midnight Cat-Eye', '#2b2f6b', 'cateye', 'fx'],
+  ['Emerald Cat-Eye', '#1c6b4f', 'cateye', 'fx'], ['Stardust', '#e6b8c7', 'glitter', 'fx'], ['Holo Rose', '#d79ab4', 'holo', 'fx']
+].map(([name, color, finish, family]) => ({ name, color, finish, family }));
 
-startBtn.addEventListener('click', startCamera);
-captureBtn.addEventListener('click', capturePreview);
-saveBtn.addEventListener('click', saveDesign);
+/* ------------------------------------------------------------------ DOM */
+const video = $('inputVideo'), canvas = $('arCanvas'), ctx = canvas.getContext('2d', { alpha: false });
+const stage = $('arStage'), emptyEl = $('arEmpty'), guideEl = $('arGuide');
+const el = {};
+['startBtn', 'flipBtn', 'photoBtn', 'photoInput', 'captureBtn', 'saveBtn', 'resetBtn', 'downloadBtn', 'shareBtn', 'capturedWrap', 'capturedImage',
+ 'designName', 'shadeFilters', 'shadeGrid', 'shadeName', 'fingerTargets', 'nailColor', 'nailColor2', 'color2Wrap', 'nailFinish', 'nailArt',
+ 'polishStrength', 'strengthValue', 'detectionConfidence', 'confidenceValue', 'maskThreshold', 'thresholdValue', 'coverageBoost', 'boostValue',
+ 'edgeSoftness', 'softnessValue', 'showMask', 'cameraQuality', 'showDebug', 'compareToggle', 'compareWrap', 'compareSlider',
+ 'nailShape', 'nailSize', 'verticalOffset', 'useFallback', 'arMessage', 'bookLink', 'aiStatus', 'aiMetrics', 'aiStatusDot',
+ 'modelProgressWrap', 'modelProgressBar', 'trackingStatus', 'nailCount', 'inferenceTime', 'fpsValue'
+].forEach(id => { el[id] = $(id); });
 
-for (const element of [
-  nailColorInput,
-  nailFinishInput,
-  polishStrengthInput,
-  detectionConfidenceInput,
-  maskThresholdInput,
-  coverageBoostInput,
-  edgeSoftnessInput,
-  showMaskInput,
-  nailShapeInput,
-  nailSizeInput,
-  verticalOffsetInput,
-  nailDepthInput,
-  useFallbackInput,
-  showDebugInput
-]) {
-  element?.addEventListener('input', syncControlLabels);
-  element?.addEventListener('change', syncControlLabels);
+/* offscreen canvases */
+const frameCanvas = mk(), fctx = frameCanvas.getContext('2d');
+const inferCanvas = mk(), ictx = inferCanvas.getContext('2d', { willReadFrequently: true });
+const modelCanvas = mk(MODEL_SIZE, MODEL_SIZE), mctx = modelCanvas.getContext('2d', { willReadFrequently: true });
+const smallCanvas = mk(), sctx = smallCanvas.getContext('2d');
+const tmpCanvas = mk(), tctx = tmpCanvas.getContext('2d');
+const lumCanvas = mk(32, 24), lctx = lumCanvas.getContext('2d', { willReadFrequently: true });
+const photoCanvas = mk(), pctx = photoCanvas.getContext('2d');
+const SUPPORTS_FILTER = 'filter' in tctx;   // Safari lacks canvas filter -> fallback softening
+
+/* ------------------------------------------------------------------ state */
+const defaultBase = () => ({ color: '#d98a9b', finish: 'glossy', art: 'solid', color2: '#ffffff' });
+const state = {
+  mode: 'idle',            // idle | live | photo
+  mirror: true,
+  base: defaultBase(),
+  opacity: 0.92,
+  overrides: [null, null, null, null, null],
+  target: 'all',           // 'all' | 0..4
+  compare: false,
+  split: 50,
+  family: 'all',
+  hasFrame: false
+};
+const ai = { confidence: .20, threshold: .42, boost: 1, soft: 1.2, showMask: false };
+const live = { running: false, busy: false, stream: null, hands: null, facing: 'user', hasHand: false, lastSeen: -Infinity, missing: 0, lastLm: null };
+const photo = { hands: [] };
+
+let ort_ = null, session = null, modelBuffer = null, aiReady = false, aiBusy = false, usingGpu = false, aiPromise = null;
+let components = [], epoch = 0, lastAiRunAt = 0, nextAiDelay = AI_INTERVAL_MS, maskHold = MASK_HOLD_MS;
+let nextAiAllowedAt=0, lastFrameStarted=0, aiPhase='idle', downloadDetail='', liveFps=0;
+let modeId = 0, photoJob = 0, photoTimer, trackerQueue = Promise.resolve(), staticHands;
+let runQueue = Promise.resolve(), worker, workerReply, savedKey = null;
+function inMode(id,mode){return id===modeId && state.mode===mode;}
+function designKey(){return JSON.stringify([serializeDesign(),el.designName.value.trim(),el.nailShape.value,el.nailSize.value,el.verticalOffset.value]);}
+function refreshBookLink(){
+  const valid = !!savedDesignId && savedKey === designKey();
+  el.bookLink.classList.toggle('hidden', !valid);
+  if(valid)el.bookLink.href='booking.php?design_id='+encodeURIComponent(savedDesignId);
+  else el.bookLink.removeAttribute('href');
 }
-
-syncControlLabels();
-loadAiModel();
-
-function syncControlLabels() {
-  strengthValue.textContent = `${polishStrengthInput.value}%`;
-  confidenceValue.textContent = `${detectionConfidenceInput.value}%`;
-  thresholdValue.textContent = `${maskThresholdInput.value}%`;
-  boostValue.textContent = `${coverageBoostInput.value} px`;
-  softnessValue.textContent = `${Number(edgeSoftnessInput.value).toFixed(1)} px`;
+function workerCall(payload,transfer=[]){
+  if(workerReply)return Promise.reject(new Error('Inference worker is busy'));
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{
+      worker?.terminate();worker=null;workerReply=null;
+      reject(new Error(payload.kind==='init'?'AI preparation timed out.':'AI processing timed out.'));
+    },payload.kind==='init'?90000:30000);
+    workerReply={resolve:v=>{clearTimeout(timer);resolve(v);},reject:e=>{clearTimeout(timer);reject(e);}};
+    try{worker.postMessage(payload,transfer);}catch(e){clearTimeout(timer);workerReply=null;reject(e);}
+  });
 }
-
-function setAiState(state, title, detail = '') {
-  aiStatus.textContent = title;
-  aiMetrics.textContent = detail;
-  aiStatusDot.className = `ar-status-dot ${state}`;
+async function startCpu(){
+  const w=new Worker('js/ar-inference-worker.js?v=mobile3');worker=w;
+  w.onmessage=({data})=>{const reply=workerReply;workerReply=null;if(reply){if(data.error)reply.reject(new Error(data.error));else reply.resolve(data);}};
+  w.onerror=e=>{const reply=workerReply;workerReply=null;aiReady=false;reply?.reject(new Error(e.message||'CPU worker unavailable'));setAiState('error','CPU tracking unavailable','Enable landmark fallback or reload.');};
+  try{await workerCall({kind:'init',model:modelBuffer});}catch(e){w.terminate();worker=null;throw e;}
 }
+let lastLight = 0, lightState = 'ok', lastGuide = '', renderQueued = false, latestImage = null, savedDesignId = null;
+let fpsCount = 0, fpsT = performance.now();
+const smoothNails = FINGERS.map(() => ({ x: 0, y: 0, w: 0, h: 0, a: 0, ready: false }));
 
-async function loadAiModel() {
-  if (typeof ort === 'undefined') {
-    setAiState('error', 'AI runtime failed to load', 'Check your internet connection, then refresh the page.');
-    lastModelError = 'ONNX Runtime Web did not load.';
-    return;
+/* ------------------------------------------------------------------ colors */
+const hexToRgb = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+const rgbToHex = (r, g, b) => '#' + [r, g, b].map(v => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0')).join('');
+function mix(h, t, k) { const a = hexToRgb(h), b = hexToRgb(t); return rgbToHex(lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)); }
+const lighten = (h, k) => mix(h, '#ffffff', k);
+const darken = (h, k) => mix(h, '#000000', k);
+function rgba(h, a) { const [r, g, b] = hexToRgb(h); return `rgba(${r},${g},${b},${a})`; }
+function hueShift(hex, deg) {
+  let [r, g, b] = hexToRgb(hex).map(v => v / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0, s = 0; const l = (mx + mn) / 2;
+  if (d) {
+    s = d / (1 - Math.abs(2 * l - 1));
+    h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h *= 60;
   }
+  h = (h + deg + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
+  const [rr, gg, bb] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return rgbToHex((rr + m) * 255, (gg + m) * 255, (bb + m) * 255);
+}
+const rng = seed => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-  try {
-    setAiState('loading', 'Loading AI nail model…', 'Downloading the local 46 MB segmentation model.');
-    modelProgressWrap.classList.remove('hidden');
-    modelProgressBar.style.width = '3%';
+/* ------------------------------------------------------------------ One-Euro filter */
+class OneEuro {
+  constructor(minCutoff = 1.5, beta = 25, dCutoff = 1) { this.min = minCutoff; this.beta = beta; this.d = dCutoff; this.x = null; this.dx = 0; this.t = 0; }
+  static a(cutoff, dt) { const tau = 1 / (2 * Math.PI * cutoff); return 1 / (1 + tau / dt); }
+  f(x, t) {
+    if (this.x === null || t-this.t>250) { this.raw=this.x=x; this.dx=0; this.t=t; return x; }
+    const dt = Math.max(1e-3, (t - this.t) / 1000); this.t = t;
+    this.dx += OneEuro.a(this.d, dt) * ((x - this.raw) / dt - this.dx);
+    this.raw=x;
+    this.x += OneEuro.a(this.min + this.beta * Math.abs(this.dx), dt) * (x - this.x);
+    return this.x;
+  }
+}
+const lmFilters = Array.from({ length: 21 }, () => ({ x: new OneEuro(), y: new OneEuro(), z: new OneEuro() }));
+const resetFilters = () => lmFilters.forEach(f => { f.x.x = f.y.x = f.z.x = null; });
+const smoothLandmarks = (lm, t) => lm.map((p, i) => ({ x: lmFilters[i].x.f(p.x, t), y: lmFilters[i].y.f(p.y, t), z: lmFilters[i].z.f(p.z || 0, t) }));
+const cloneLandmarks = lm => lm.map(p => ({ x: p.x, y: p.y, z: p.z || 0 }));
+const toPx = (p, W, H) => ({ x: p.x * W, y: p.y * H });
 
-    ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
-    ort.env.wasm.numThreads = Math.max(1, Math.min(4, navigator.hardwareConcurrency || 2));
+/* ------------------------------------------------------------------ design helpers */
+const styleFor = fi => ({ ...state.base, ...(state.overrides[fi] || {}), opacity: state.opacity });
+const targetStyle = () => (state.target === 'all' ? {...state.base,opacity:state.opacity} : styleFor(state.target));
+const okColor = c => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c);
 
-    const response = await fetch(MODEL_PATH, { cache: 'force-cache' });
-    if (!response.ok) {
-      throw new Error(`Model request failed (${response.status}).`);
-    }
+function setStyle(patch) {
+  if (state.target === 'all') {
+    Object.assign(state.base, patch);
+    state.overrides = state.overrides.map(o => { if (!o) return null; const n = { ...o }; Object.keys(patch).forEach(k => delete n[k]); return Object.keys(n).length ? n : null; });
+  } else {
+    state.overrides[state.target] = { ...(state.overrides[state.target] || {}), ...patch };
+  }
+  designChanged();
+}
+function designChanged() { syncUI(); refreshBookLink(); requestRender(); }
 
-    const total = Number(response.headers.get('content-length')) || 0;
-    let modelBuffer;
+function serializeDesign() {
+  return {
+    v: 2,
+    base: { ...state.base },
+    opacity: Number(state.opacity.toFixed(2)),
+    overrides: state.overrides.map(o => (o ? { ...o } : null)),
+    ai: { confidence: ai.confidence, threshold: ai.threshold, boost: ai.boost, soft: ai.soft }
+  };
+}
+function applyDesign(d) {
+  if (!d || typeof d !== 'object') return;
+  const cleanStyle = s => {
+    const o = {};
+    if (s && okColor(s.color)) o.color = s.color.toLowerCase();
+    if (s && okColor(s.color2)) o.color2 = s.color2.toLowerCase();
+    if (s && FINISHES.includes(s.finish)) o.finish = s.finish;
+    if (s && ARTS.includes(s.art)) o.art = s.art;
+    return o;
+  };
+  state.base = { ...defaultBase(), ...cleanStyle(d.base || d) };
+  if (typeof d.opacity === 'number') state.opacity = clamp(d.opacity, .35, 1);
+  state.overrides = [0, 1, 2, 3, 4].map(i => { const o = d.overrides && d.overrides[i] ? cleanStyle(d.overrides[i]) : null; return o && Object.keys(o).length ? o : null; });
+  if (d.ai) {
+    if (typeof d.ai.confidence === 'number') el.detectionConfidence.value = Math.round(clamp(d.ai.confidence, .1, .6) * 100);
+    if (typeof d.ai.threshold === 'number') el.maskThreshold.value = Math.round(clamp(d.ai.threshold, .28, .7) * 100);
+    if (typeof d.ai.boost === 'number') el.coverageBoost.value = clamp(Math.round(d.ai.boost), 0, 4);
+    if (typeof d.ai.soft === 'number') el.edgeSoftness.value = clamp(d.ai.soft, 0, 3);
+  }
+  state.target = 'all';
+}
 
-    if (response.body && total > 0) {
-      const reader = response.body.getReader();
-      const chunks = [];
-      let received = 0;
+/* ------------------------------------------------------------------ UI */
+function buildShadeUI() {
+  el.shadeFilters.innerHTML = '';
+  FAMILIES.forEach(([key, label]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'fchip'; b.textContent = label; b.dataset.family = key;
+    b.setAttribute('aria-pressed', String(key === state.family));
+    b.addEventListener('click', () => { state.family = key; renderShades(); syncUI(); });
+    el.shadeFilters.appendChild(b);
+  });
+  renderShades();
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        received += value.length;
-        const percent = Math.min(82, Math.max(4, Math.round((received / total) * 82)));
-        modelProgressBar.style.width = `${percent}%`;
-        aiMetrics.textContent = `Loading model… ${Math.round(received / 1024 / 1024)} / ${Math.round(total / 1024 / 1024)} MB`;
+  el.fingerTargets.innerHTML = '';
+  [['all', 'All'], ...FINGERS.map((f, i) => [i, f.name])].forEach(([key, label]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'ftarget'; b.dataset.target = String(key);
+    b.innerHTML = `<i></i><span>${label}</span>`;
+    b.addEventListener('click', () => { state.target = key; syncUI(); });
+    el.fingerTargets.appendChild(b);
+  });
+}
+function renderShades() {
+  el.shadeGrid.innerHTML = '';
+  SHADES.filter(s => state.family === 'all' || s.family === state.family).forEach(s => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = `shade f-${s.finish}`; b.style.setProperty('--c', s.color);
+    b.title = `${s.name} (${s.finish})`; b.setAttribute('aria-label', b.title);
+    b.dataset.color = s.color; b.dataset.finish = s.finish;
+    b.addEventListener('click', () => { el.shadeName.textContent = s.name; setStyle({ color: s.color, finish: s.finish }); });
+    b.addEventListener('mouseenter', () => { el.shadeName.textContent = s.name; });
+    el.shadeGrid.appendChild(b);
+  });
+}
+function syncUI() {
+  const st = targetStyle();
+  el.nailColor.value = st.color; el.nailColor2.value = st.color2;
+  el.nailFinish.value = st.finish; el.nailArt.value = st.art;
+  el.color2Wrap.classList.toggle('hidden', st.art === 'solid');
+  el.polishStrength.value = Math.round(state.opacity * 100);
+  el.strengthValue.textContent = `${Math.round(state.opacity * 100)}%`;
+  el.confidenceValue.textContent = `${el.detectionConfidence.value}%`;
+  el.thresholdValue.textContent = `${el.maskThreshold.value}%`;
+  el.boostValue.textContent = `${el.coverageBoost.value} px`;
+  el.softnessValue.textContent = `${Number(el.edgeSoftness.value).toFixed(1)} px`;
+  el.shadeFilters.querySelectorAll('.fchip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.family === state.family)));
+  el.shadeGrid.querySelectorAll('.shade').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.color === st.color && b.dataset.finish === st.finish)));
+  el.fingerTargets.querySelectorAll('.ftarget').forEach(b => {
+    const k = b.dataset.target, sel = String(state.target) === k;
+    b.setAttribute('aria-pressed', String(sel));
+    b.querySelector('i').style.setProperty('--c', k === 'all' ? state.base.color : styleFor(Number(k)).color);
+  });
+  el.compareWrap.classList.toggle('hidden', !state.compare);
+}
+function syncAi() {
+  const oldConfidence=ai.confidence, oldThreshold=ai.threshold;
+  ai.confidence = Number(el.detectionConfidence.value) / 100;
+  ai.threshold = Number(el.maskThreshold.value) / 100;
+  ai.boost = Number(el.coverageBoost.value);
+  ai.soft = Number(el.edgeSoftness.value);
+  ai.showMask = el.showMask.value === 'yes';
+  syncUI(); refreshBookLink(); requestRender();
+  if(state.mode==='photo' && (oldConfidence!==ai.confidence || oldThreshold!==ai.threshold))queuePhotoMasks();
+}
+function setAiState(kind, title, detail = '') {
+  if(kind==='error')aiPhase='error';
+  el.aiStatus.textContent=title;el.aiMetrics.textContent=detail;el.aiStatusDot.className=`ar-status-dot ${kind}`;
+  updateRuntimeStatus();
+}
+let runtimeStatus, retryModel;
+function updateRuntimeStatus(){
+  if(!runtimeStatus)return;
+  const status=aiReady ? `${usingGpu?'GPU':'CPU worker'} · ${liveFps} fps · ${el.inferenceTime.textContent}` :
+      aiPhase==='error' ? 'AI unavailable — retry loading or use a photo after retrying.' :
+      aiPhase==='starting' ? 'Preparing AI on this device…' : (downloadDetail || 'Loading AI…');
+  runtimeStatus.textContent=`AR ${AR_BUILD} · ${MOBILE?'Mobile':'Desktop'} · ${status}`;
+  retryModel.hidden=aiPhase!=='error';retryModel.disabled=aiBusy;
+}
+function setupRuntimeStatus(){
+  runtimeStatus=document.createElement('p');runtimeStatus.id='arRuntimeStatus';
+  runtimeStatus.style.cssText='font-size:13px;line-height:1.5;margin:10px 0;overflow-wrap:anywhere';
+  retryModel=document.createElement('button');retryModel.type='button';retryModel.textContent='Retry AI loading';retryModel.hidden=true;
+  el.startBtn.parentNode.appendChild(runtimeStatus);el.startBtn.parentNode.appendChild(retryModel);
+  retryModel.onclick=async()=>{
+    if(aiBusy||aiPhase!=='error')return;
+    worker?.terminate();worker=null;workerReply=null;
+    const old=session;session=null;await old?.release?.();
+    aiReady=false;aiPromise=null;modelBuffer=null;components=[];epoch++;
+    await loadAiModel();
+    if(aiReady&&state.mode==='photo')queuePhotoMasks();
+  };
+  updateRuntimeStatus();
+}
+const MODEL_CACHE='omg-nail-model-seg768-v1';
+async function downloadModel(){
+  const key=new URL(MODEL_PATH,location.href).href;
+  let cache;
+  try{cache=await caches.open(MODEL_CACHE);const hit=await cache.match(key);if(hit){downloadDetail='Loading saved AI model…';updateRuntimeStatus();return {buffer:await hit.arrayBuffer(),cache,key};}}catch(_){}
+  const abort=new AbortController();let timer;
+  const touch=()=>{clearTimeout(timer);timer=setTimeout(()=>abort.abort(),45000);};
+  const deadline=setTimeout(()=>abort.abort(),600000);touch();
+  try{
+    const res=await fetch(MODEL_PATH,{cache:'force-cache',signal:abort.signal});
+    if(!res.ok)throw new Error(`Model download returned HTTP ${res.status}`);
+    const total=Number(res.headers.get('content-length'))||0;
+    if(total>128*1048576)throw new Error('Unexpected model size');
+    if(!res.body)return {buffer:await res.arrayBuffer(),cache,key};
+    const reader=res.body.getReader(),chunks=[];let got=0,lastUpdate=0;
+    for(;;){
+      const {done,value}=await reader.read();if(done)break;
+      touch();chunks.push(value);got+=value.length;
+      if(got>128*1048576){abort.abort();throw new Error('Unexpected model size');}
+      const now=performance.now();
+      if(now-lastUpdate>200){
+        lastUpdate=now;downloadDetail=`Downloading AI: ${(got/1048576).toFixed(1)}${total?' / '+(total/1048576).toFixed(1):''} MB`;
+        el.aiMetrics.textContent=downloadDetail;updateRuntimeStatus();
+        el.modelProgressBar.style.width=`${total?clamp(Math.round(got/total*82),3,82):10}%`;
       }
-
-      const joined = new Uint8Array(received);
-      let offset = 0;
-      for (const chunk of chunks) {
-        joined.set(chunk, offset);
-        offset += chunk.length;
-      }
-      modelBuffer = joined.buffer;
-    } else {
-      modelBuffer = await response.arrayBuffer();
-      modelProgressBar.style.width = '82%';
     }
+    if(!got)throw new Error('Empty model download');
+    const joined=new Uint8Array(got);let off=0;
+    for(const c of chunks){joined.set(c,off);off+=c.length;}
+    return {buffer:joined.buffer,cache,key};
+  }finally{clearTimeout(timer);clearTimeout(deadline);}
+}
+function setGuide(text) { if (text !== lastGuide) { lastGuide = text; guideEl.textContent = text; } }
+function flash(kind, text) { el.arMessage.className = `alert ${kind}`; el.arMessage.textContent = text; }
 
-    let providers = ['wasm'];
-    if (navigator.gpu) {
-      providers = ['webgpu', 'wasm'];
-    }
-
+/* ------------------------------------------------------------------ AI model */
+function loadAiModel() {
+  if(aiPromise && aiPhase!=='error')return aiPromise;
+  aiPhase='loading';downloadDetail='Downloading AI model…';
+  el.modelProgressWrap.classList.remove('hidden');updateRuntimeStatus();
+  aiPromise = (async () => {
+    ort_ = window.ort;
+    if (!ort_) { setAiState('error', 'AI runtime failed to load', 'Check your connection and refresh. Landmark fallback is available.'); return; }
     try {
-      ortSession = await ort.InferenceSession.create(modelBuffer, {
-        executionProviders: providers,
-        graphOptimizationLevel: 'all'
-      });
-    } catch (gpuError) {
-      console.warn('WebGPU model load failed; retrying with WASM.', gpuError);
-      ortSession = await ort.InferenceSession.create(modelBuffer, {
-        executionProviders: ['wasm'],
-        graphOptimizationLevel: 'all'
-      });
+      setAiState('loading', 'Loading AI nail model…', 'Downloading the segmentation model.');
+      el.modelProgressBar.style.width = '3%';
+      ort_.env.wasm.wasmPaths = ORT_BASE;
+      ort_.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(2, navigator.hardwareConcurrency || 2)) : 1;
+      ort_.env.wasm.proxy = false;     // keep WASM inference off the UI thread
+
+      const downloaded=await downloadModel();
+      modelBuffer=downloaded.buffer;
+      aiPhase='starting';updateRuntimeStatus();
+      el.modelProgressBar.style.width='85%';
+
+      const create = providers => ort_.InferenceSession.create(modelBuffer, { executionProviders: providers, graphOptimizationLevel: 'all' });
+      try {
+        if (navigator.gpu) { session = await create(['webgpu']); usingGpu = true; }
+        else await startCpu();
+      } catch (gpuErr) {
+        console.warn('WebGPU load failed; using WASM.', gpuErr);
+        if(!navigator.gpu)throw gpuErr; usingGpu = false; await startCpu();
+      }
+      el.modelProgressBar.style.width = '100%'; aiReady = true;aiPhase='ready';
+      // Cache only a model which successfully initialized. Cache failure must not disable AR.
+      if(downloaded.cache)downloaded.cache.put(downloaded.key,new Response(modelBuffer,{headers:{'Content-Type':'application/octet-stream'}})).catch(()=>{});
+      if(!usingGpu)modelBuffer=null;
+      nextAiAllowedAt=0;lastAiRunAt=0;
+      setTimeout(() => el.modelProgressWrap.classList.add('hidden'), 450);
+      setAiState('ready', 'AI nail mask ready', usingGpu ? 'GPU acceleration enabled.' : 'Running in the browser on CPU (WASM).');
+    } catch (err) {
+      console.error('AI model load error:', err);aiReady=false;
+      try{caches.open(MODEL_CACHE).then(c=>c.delete(new URL(MODEL_PATH,location.href).href)).catch(()=>{});}catch(_){}
+      el.modelProgressWrap.classList.add('hidden');
+      setAiState('error', 'AI nail model unavailable', 'Tap Retry AI loading. '+(err.name==='AbortError'?'The download stalled or timed out.':String(err.message||err)));
     }
-
-    modelProgressBar.style.width = '100%';
-    aiReady = true;
-    setTimeout(() => modelProgressWrap.classList.add('hidden'), 450);
-    setAiState('ready', 'AI nail mask ready', navigator.gpu ? 'GPU acceleration available; automatic nail masking is enabled.' : 'Running in browser on CPU/WASM; automatic nail masking is enabled.');
-  } catch (error) {
-    console.error('AI model load error:', error);
-    lastModelError = error.message || String(error);
-    modelProgressWrap.classList.add('hidden');
-    setAiState('error', 'AI nail model unavailable', 'Landmark fallback can still be enabled below.');
-  }
+  })();
+  return aiPromise;
+}
+async function switchToWasm() {
+  if (!usingGpu || !modelBuffer) return;
+  usingGpu = false;
+  try { const old=session;session=null;await old?.release?.();await startCpu();setAiState('ready','AI nail mask ready','CPU tracking runs in a background worker.'); }
+  catch (e) { aiReady = false; setAiState('error', 'AI inference error', 'Refresh the page.'); }
 }
 
-function getSettings() {
-  return {
-    color: nailColorInput.value,
-    finish: nailFinishInput.value,
-    strength: Number(polishStrengthInput.value) / 100,
-    confidence: Number(detectionConfidenceInput.value) / 100,
-    threshold: Number(maskThresholdInput.value) / 100,
-    coverageBoost: Number(coverageBoostInput.value),
-    edgeSoftness: Number(edgeSoftnessInput.value),
-    showMask: showMaskInput.value === 'yes',
-    shape: nailShapeInput.value,
-    size: Number(nailSizeInput.value),
-    verticalOffset: Number(verticalOffsetInput.value),
-    depth: Number(nailDepthInput.value),
-    useFallback: useFallbackInput.checked,
-    showDebug: showDebugInput.value === 'yes'
-  };
+/* ------------------------------------------------------------------ segmentation */
+function runAiSegmentation(source,handsLm,confidence,threshold,valid=()=>true){
+  const work=runQueue.then(async()=>{
+    if(!valid())return [];
+    try{return await segmentOnce(source,handsLm,confidence,threshold);}
+    catch(e){if(!usingGpu)throw e;await switchToWasm();if(!worker||!valid())return [];return segmentOnce(source,handsLm,confidence,threshold);}
+  });runQueue=work.catch(()=>{});return work;
 }
-
-async function startCamera() {
+async function segmentOnce(source, handsLm, confidence, threshold) {
+  if (!session && !worker) return [];
+  const { tensor, rgba, geometry } = preprocess(source);
+  let out;
   try {
-    if (hands !== null) {
-      alert('Camera is already running.');
-      return;
+    const outs = worker ? (await workerCall({kind:'run',rgba},[rgba.buffer])).values : Object.values(out = await session.run({ [session.inputNames[0]]: tensor }));
+    const pred = outs.find(t => t.dims.length === 3), protos = outs.find(t => t.dims.length === 4);
+    if (!pred || !protos) throw new Error('Unexpected nail model outputs.');
+    const kept = nms(decodeDetections(pred, confidence), NMS_THRESHOLD, MAX_DETECTIONS);
+    const comps = [];
+    for (const det of kept) { const c = buildMask(det, protos, geometry, source.width, source.height, threshold); if (c) comps.push(c); }
+    return assignAll(comps, handsLm, source.width, source.height);
+  } finally {
+    tensor?.dispose?.();
+    if (out) for (const o of Object.values(out)) o.dispose?.();
+  }
+}
+let gpuInput;
+function preprocess(src) {
+  const W = src.width, H = src.height, scale = Math.min(MODEL_SIZE / W, MODEL_SIZE / H);
+  const nw = Math.round(W * scale), nh = Math.round(H * scale);
+  const left = Math.floor((MODEL_SIZE - nw) / 2), top = Math.floor((MODEL_SIZE - nh) / 2);
+  mctx.setTransform(1, 0, 0, 1, 0, 0);
+  mctx.fillStyle = 'rgb(114,114,114)'; mctx.fillRect(0, 0, MODEL_SIZE, MODEL_SIZE);
+  mctx.drawImage(src, 0, 0, W, H, left, top, nw, nh);
+  const rgba_ = mctx.getImageData(0, 0, MODEL_SIZE, MODEL_SIZE).data, plane = MODEL_SIZE * MODEL_SIZE;
+  const geometry={left,top,nw,nh};
+  if(worker)return {rgba:rgba_,geometry};
+  const input=gpuInput??=new Float32Array(plane*3);
+  for (let p = 0, i = 0; p < plane; p++, i += 4) { input[p] = rgba_[i] / 255; input[plane + p] = rgba_[i + 1] / 255; input[plane * 2 + p] = rgba_[i + 2] / 255; }
+  return { tensor: new ort_.Tensor('float32', input, [1, 3, MODEL_SIZE, MODEL_SIZE]), geometry: { left, top, nw, nh } };
+}
+function decodeDetections(pred, confidence) {
+  const d = pred.dims, data = pred.data; let cf, anchors;
+  if (d[1] === 37) { cf = true; anchors = d[2]; } else if (d[2] === 37) { cf = false; anchors = d[1]; }
+  else throw new Error(`Unexpected prediction shape: ${d.join('×')} (expects a 1-class YOLOv8-seg model).`);
+  const read = (a, c) => (cf ? data[c * anchors + a] : data[a * 37 + c]);
+  const cand = [];
+  for (let a = 0; a < anchors; a++) {
+    const score = read(a, 4);
+    if (!(score >= confidence)) continue;
+    const cx = read(a, 0), cy = read(a, 1), w = read(a, 2), h = read(a, 3);
+    if (![cx, cy, w, h].every(Number.isFinite) || w <= 1 || h <= 1) continue;
+    const coeffs = new Float32Array(32);
+    for (let c = 0; c < 32; c++) coeffs[c] = read(a, 5 + c);
+    cand.push({ score, x1: cx - w / 2, y1: cy - h / 2, x2: cx + w / 2, y2: cy + h / 2, coeffs });
+  }
+  cand.sort((a, b) => b.score - a.score);
+  return cand.slice(0, 300);
+}
+function boxIou(a, b) {
+  const iw = Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1)), ih = Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1)), inter = iw * ih;
+  return inter / Math.max((a.x2 - a.x1) * (a.y2 - a.y1) + (b.x2 - b.x1) * (b.y2 - b.y1) - inter, 1e-8);
+}
+function nms(c, thr, max) { const k = []; for (const x of c) { if (k.some(e => boxIou(x, e) > thr)) continue; k.push(x); if (k.length >= max) break; } return k; }
+
+/* Builds a soft-alpha mask crop (frame coordinates) for one detection. */
+function buildMask(det, protos, geom, W, H, threshold) {
+  const d = protos.dims, data = protos.data; let protoH, protoW, cf = true;
+  if (d[1] === 32) { protoH = d[2]; protoW = d[3]; } else if (d[3] === 32) { protoH = d[1]; protoW = d[2]; cf = false; }
+  else throw new Error(`Unexpected prototype shape: ${d.join('×')}`);
+  const sx = MODEL_SIZE / protoW, sy = MODEL_SIZE / protoH, plane = protoW * protoH;
+  const px1 = clamp(Math.floor(det.x1 / sx), 0, protoW), px2 = clamp(Math.ceil(det.x2 / sx), 0, protoW);
+  const py1 = clamp(Math.floor(det.y1 / sy), 0, protoH), py2 = clamp(Math.ceil(det.y2 / sy), 0, protoH);
+  const rw = px2 - px1, rh = py2 - py1;
+  if (rw < 2 || rh < 2) return null;
+
+  const t = clamp(threshold, .05, .95), L0 = Math.log(t / (1 - t)), RAMP = 1.6;
+  smallCanvas.width = rw; smallCanvas.height = rh;
+  const img = sctx.createImageData(rw, rh), px = img.data, co = det.coeffs; let solid = 0;
+  for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
+    const p = (py1 + y) * protoW + (px1 + x); let logit = 0;
+    if (cf) for (let c = 0; c < 32; c++) logit += co[c] * data[c * plane + p];
+    else for (let c = 0; c < 32; c++) logit += co[c] * data[p * 32 + c];
+    const a = clamp((logit - L0) / (2 * RAMP) + 0.5, 0, 1);     // soft edge instead of a hard threshold
+    if (a > .5) solid++;
+    const i = (y * rw + x) * 4; px[i] = px[i + 1] = px[i + 2] = 255; px[i + 3] = a * 255;
+  }
+  if (solid < 8) return null;
+  sctx.putImageData(img, 0, 0);
+
+  const fx = p => ((p * sx - geom.left) / geom.nw) * W, fy = p => ((p * sy - geom.top) / geom.nh) * H;
+  const rx1 = fx(px1), rx2 = fx(px2), ry1 = fy(py1), ry2 = fy(py2);
+  const x0 = Math.floor(rx1) - MASK_PAD, y0 = Math.floor(ry1) - MASK_PAD;
+  const cw = Math.ceil(rx2) - Math.floor(rx1) + 2 * MASK_PAD, ch = Math.ceil(ry2) - Math.floor(ry1) + 2 * MASK_PAD;
+  const raw = mk(cw, ch), rc = raw.getContext('2d');
+  rc.imageSmoothingEnabled = true; rc.imageSmoothingQuality = 'high';
+  rc.drawImage(smallCanvas, 0, 0, rw, rh, rx1 - x0, ry1 - y0, rx2 - rx1, ry2 - ry1);
+  return { raw, x: x0, y: y0, w: cw, h: ch, cx: (rx1 + rx2) / 2, cy: (ry1 + ry2) / 2, score: det.score };
+}
+
+/* Global (not greedy-by-score) matching of masks to fingers. */
+function palmRoll(lm,W,H){
+  const a=lm[5], b=lm[17];
+  return Math.atan2(((b.z||0)-(a.z||0))*W, Math.max(1, Math.hypot((b.x-a.x)*W,(b.y-a.y)*H)));
+}
+function assignAll(comps, handsLm, W, H) {
+  const pairs = [];
+  comps.forEach((c, ci) => handsLm.forEach((lm, hi) => FINGERS.forEach((f, fi) => {
+    const tip = toPx(lm[f.tip], W, H), dip = toPx(lm[f.dip], W, H), upper = dist(tip, dip);
+    if(upper<4)return;
+    const dx=c.cx-tip.x,dy=c.cy-tip.y,ux=(tip.x-dip.x)/upper,uy=(tip.y-dip.y)/upper;
+    const along=dx*ux+dy*uy, across=Math.abs(dx*uy-dy*ux);
+    // Gate across the finger more tightly than along it. Allow extensions beyond the tip.
+    if(across>Math.max(9,upper*(f.thumb ? .95 : .78)) || along < -1.25*upper || along>1.5*upper)return;
+    const cost=Math.hypot(along+.22*upper,1.6*across)/upper+.08*(1-c.score);
+    pairs.push({ci,hi,fi,n:cost,tip,dip});
+  })));
+  pairs.sort((a, b) => a.n - b.n);
+  const usedC = new Set(), usedF = new Set(), out = [];
+  for (const p of pairs) {
+    const key = `${p.hi}:${p.fi}`;
+    if (usedC.has(p.ci) || usedF.has(key)) continue;
+    usedC.add(p.ci); usedF.add(key);
+    const c = comps[p.ci];
+    Object.assign(c, { id: p.hi*5+p.fi+1, handIndex: p.hi, fingerIndex: p.fi, tip: p.tip, dip: p.dip, roll:palmRoll(handsLm[p.hi],W,H), axisAngle: Math.atan2(p.tip.y - p.dip.y, p.tip.x - p.dip.x) });
+    out.push(c);
+  }
+  return out;
+}
+
+// Map a previous mask center into this fingertip's new pose. Only smooth small
+// segmentation changes; never drag an old center through a large hand movement.
+function steadyCenter(c, prev){
+  if(!prev)return c;
+  const oldLength=dist(prev.tip,prev.dip),len=dist(c.tip,c.dip);
+  if(oldLength<4||len<4)return c;
+  const k=len/oldLength,angle=normAngle(c.axisAngle-prev.axisAngle);
+  if(k<.75||k>1.33||Math.abs(angle)>.55)return c;
+  const dx=prev.cx-prev.tip.x,dy=prev.cy-prev.tip.y;
+  const ex=c.tip.x+k*(dx*Math.cos(angle)-dy*Math.sin(angle))-c.cx;
+  const ey=c.tip.y+k*(dx*Math.sin(angle)+dy*Math.cos(angle))-c.cy;
+  if(Math.hypot(ex,ey)>Math.min(8,.25*len))return c;
+  c.x+=ex*.4;c.y+=ey*.4;c.cx+=ex*.4;c.cy+=ey*.4;return c;
+}
+// Sample camera pixels BEFORE painting. The detector supplies the contour;
+// landmarks place it on each new frame. Texture can refine placement only
+// within a small neighborhood of that same finger, never elsewhere on the hand.
+const probe=mk(), probeCtx=probe.getContext('2d',{willReadFrequently:true});
+let clean=null, recoveryRequested=false;
+function readProbe(src){
+  const k=Math.min(1,256/Math.max(src.width,src.height)), w=Math.max(1,Math.round(src.width*k)),h=Math.max(1,Math.round(src.height*k));
+  if(probe.width!==w)probe.width=w;if(probe.height!==h)probe.height=h;
+  probeCtx.drawImage(src,0,0,w,h);
+  return {data:probeCtx.getImageData(0,0,w,h).data,w,h,kx:w/src.width,ky:h/src.height};
+}
+function gray(p,x,y){
+  const u=Math.round(x*p.kx),v=Math.round(y*p.ky);
+  if(u<0||v<0||u>=p.w||v>=p.h)return NaN;
+  const i=4*(u+v*p.w);return (p.data[i]+2*p.data[i+1]+p.data[i+2])*.25;
+}
+function makeTemplate(c,p){
+  if(!p)return null;
+  const step=clamp(Math.min(c.w-2*MASK_PAD,c.h-2*MASK_PAD)/4,2,9);
+  const vals=[];let sum=0,sq=0;
+  for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++){
+    const v=gray(p,c.cx+x*step,c.cy+y*step);if(!Number.isFinite(v))return null;
+    vals.push(v);sum+=v;sq+=v*v;
+  }
+  const energy=sq-sum*sum/25;if(energy<25*16)return null;
+  return {step,vals:vals.map(v=>v-sum/25),energy};
+}
+function textureLock(c,p,pose){
+  if(!p||!c.ref)return null;
+  const {step,vals,energy}=c.ref,co=Math.cos(pose.rot)*pose.s,si=Math.sin(pose.rot)*pose.s;
+  const cx=pose.tip.x+co*(c.cx-c.tip.x)-si*(c.cy-c.tip.y),cy=pose.tip.y+si*(c.cx-c.tip.x)+co*(c.cy-c.tip.y);
+  const r=Math.min(6, Math.max(2,.18*dist(c.tip,c.dip)*pose.s));
+  let best=-2,runner=-2,bx=0,by=0;
+  for(const dx of [0,-r,r])for(const dy of [0,-r,r]){
+    let n=0,sum=0,sq=0,dot=0;
+    for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++){
+      const v=gray(p,cx+dx+(co*x-si*y)*step,cy+dy+(si*x+co*y)*step);
+      sum+=v;sq+=v*v;dot+=vals[n++]*v;
     }
+    const e=sq-sum*sum/25, score=e>25*12?dot/Math.sqrt(e*energy):-2;
+    if(score>best){runner=best;best=score;bx=dx;by=dy;}else if(score>runner)runner=score;
+  }
+  if(best<.73)return null;
+  const distinct=best-runner>.045;
+  return {x:distinct?bx*.65:0,y:distinct?by*.65:0,strong:best>.86&&(distinct||(!bx&&!by))};
+}
+// Prefer the current measured landmark on motion. Low-pass smoothing is useful
+// only inside the deadband; cap the amount of on-screen trailing in pixels.
+function followMeasured(raw,now,W,H){
+  const low=smoothLandmarks(raw,now);
+  return low.map((p,i)=>{
+    const z=raw[i],dx=(p.x-z.x)*W,dy=(p.y-z.y)*H;
+    const k=Math.min(1,Math.max(.7,.0016*Math.min(W,H))/Math.max(.001,Math.hypot(dx,dy)));
+    return {x:z.x+k*(p.x-z.x),y:z.y+k*(p.y-z.y),z:p.z};
+  });
+}
+function continuity(c,now,e,match){
+  if(c.missedAt==null)return 1;
+  const elapsed=now-c.missedAt;
+  const bridge=match?.strong?1500:e>=.60?Math.max(550,Math.min(950,nextAiDelay*1.55)):280;
+  return clamp((bridge+180-elapsed)/180,0,1);
+}
+function usableObservation(c, lm, W, H, elapsed) {
+  if (!lm || elapsed > 8000) return false;
+  const pose = poseFor(c,lm,W,H);
+  if (!pose) return false;
+  const palm = Math.max(16,dist(toPx(lm[0],W,H),toPx(lm[9],W,H)));
+  return dist(c.tip,pose.tip) < palm*.65 && Math.abs(pose.rot) < .7;
+}
+function scheduleAi(handsLm, W, H, persistent = false) {
+  aiBusy = true;
+  el.inferenceTime.textContent = 'AI: processing…';
+  updateRuntimeStatus();
+  if (inferCanvas.width !== W) inferCanvas.width = W;
+  if (inferCanvas.height !== H) inferCanvas.height = H;
+  ictx.drawImage(frameCanvas, 0, 0, W, H);          // frame *before* any polish is painted
+  const observed=clean;
+  const snap = handsLm.map(cloneLandmarks), started = performance.now(), myEpoch = epoch;
+  runAiSegmentation(inferCanvas, snap, ai.confidence, ai.threshold,()=>myEpoch===epoch && state.mode==='live').then(found => {
+    const now = performance.now(), elapsed = now - started;
+    nextAiAllowedAt=now+inferenceRest(elapsed);
+    nextAiDelay = clamp(elapsed + 80, AI_INTERVAL_MS, 1400);
+    maskHold = clamp(nextAiDelay * 2.5 + 350, MASK_HOLD_MS, 2600);
+    el.inferenceTime.textContent = `AI: ${Math.round(elapsed)} ms`;
+    if (myEpoch !== epoch || state.mode !== 'live') return;
+    // Reject old observations after a large pose change, not merely because the device was slow.
+    found = found.filter(c => usableObservation(c, live.lastLm, W, H, elapsed));
+    const keys = new Set(found.map(c => `${c.handIndex}:${c.fingerIndex}`));
+    found.forEach(c=>{c.ref=makeTemplate(c,observed);});
+    const kept = components.filter(c => !keys.has(`${c.handIndex}:${c.fingerIndex}`) && now - (c.receivedAt ?? c.detectedAt) < maskHold).map(c=>{c.missedAt??=now;return c;});
+    components = found.map(c => ({ ...steadyCenter(c,components.find(p=>p.id===c.id && started-p.detectedAt<maskHold)), detectedAt: started, receivedAt: now })).concat(kept);
+    el.inferenceTime.textContent = `AI: ${Math.round(elapsed)} ms`;
+    if (found.length) setAiState('ready', 'AI nail mask active', `${found.length} nail region${found.length === 1 ? '' : 's'} matched to your fingers.`);
+    else if (kept.length) setAiState('ready', 'Tracking previous nail masks', 'Keep your nails facing the camera.');
+    else setAiState('warning', 'No nail mask found', 'Move closer, use front lighting, or lower Detection Confidence slightly.');
+  }).catch(err => {
+    console.error('AI inference error:', err);
+    nextAiAllowedAt=performance.now()+2000;
+    if(myEpoch!==epoch)return;aiReady=false; setAiState('error', 'AI inference error', 'Refresh the page if the model stops responding.');
+  }).finally(() => { aiBusy = false; });
+}
 
-    if (!navigator.mediaDevices?.getUserMedia) {
-      alert('Camera access is not supported in this browser.');
-      return;
+/* ------------------------------------------------------------------ per-nail pipeline */
+function ensureMask(c) {
+  const key = `${ai.boost}|${ai.soft}`;
+  if (c.maskKey === key && c.mask) return;
+  const w = c.raw.width, h = c.raw.height;
+  tmpCanvas.width = w; tmpCanvas.height = h;
+  tctx.setTransform(1, 0, 0, 1, 0, 0); tctx.globalCompositeOperation = 'source-over'; tctx.clearRect(0, 0, w, h);
+  if (ai.boost <= 0) tctx.drawImage(c.raw, 0, 0);
+  else for (let y = -ai.boost; y <= ai.boost; y++) for (let x = -ai.boost; x <= ai.boost; x++)
+    if (x * x + y * y <= ai.boost * ai.boost + 0.5) tctx.drawImage(c.raw, x, y);   // dilation, once per mask
+
+  if (!c.mask) { c.mask = mk(w, h); c.maskCtx = c.mask.getContext('2d', { willReadFrequently: true }); }
+  const m = c.maskCtx; m.setTransform(1, 0, 0, 1, 0, 0); m.clearRect(0, 0, w, h);
+  if (ai.soft > 0 && SUPPORTS_FILTER) { m.filter = `blur(${ai.soft}px)`; m.drawImage(tmpCanvas, 0, 0); m.filter = 'none'; }
+  else if (ai.soft > 0) {                                                          // Safari fallback: down/up-sample blur
+    const k = Math.max(.3, 1 / (1 + ai.soft * .6)), sw = Math.max(2, Math.round(w * k)), sh = Math.max(2, Math.round(h * k));
+    smallCanvas.width = sw; smallCanvas.height = sh; sctx.imageSmoothingEnabled = true; sctx.drawImage(tmpCanvas, 0, 0, sw, sh);
+    m.imageSmoothingEnabled = true; m.drawImage(smallCanvas, 0, 0, sw, sh, 0, 0, w, h);
+  } else m.drawImage(tmpCanvas, 0, 0);
+
+  // extent of the nail along (u) and across (v) the finger axis — drives french tips, ombré, shine
+  const data = m.getImageData(0, 0, w, h).data, cx = w / 2, cy = h / 2, ca = Math.cos(c.axisAngle), sa = Math.sin(c.axisAngle);
+  let umin = 1e9, umax = -1e9, vmin = 1e9, vmax = -1e9;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (data[(y * w + x) * 4 + 3] < 128) continue;
+    const dx = x - cx, dy = y - cy, u = dx * ca + dy * sa, v = -dx * sa + dy * ca;
+    if (u < umin) umin = u; if (u > umax) umax = u; if (v < vmin) vmin = v; if (v > vmax) vmax = v;
+  }
+  if (umax < umin) { umin = -6; umax = 6; vmin = -6; vmax = 6; }
+  c.ext = { umin, umax, vmin, vmax, cx, cy };
+  c.maskKey = key; c.baseKey = null;
+  const r = rng(c.id * 7919 + 13), L = umax - umin, Wd = vmax - vmin, n = clamp(Math.round(L * Wd / 22), 14, 60);
+  c.sparkles = Array.from({ length: n }, () => ({ u: lerp(umin, umax, r()), v: lerp(vmin, vmax, r()), r: .7 + r() * .9, ph: r() * 6.28, hue: Math.floor(r() * 3) }));
+}
+
+function ensureBase(c, st) {
+  const key = [st.color, st.color2, st.finish, st.art, c.maskKey].join('|');
+  if (c.baseKey === key && c.base) return;
+  const w = c.mask.width, h = c.mask.height, e = c.ext;
+  if (!c.base) { c.base = mk(w, h); c.baseCtx = c.base.getContext('2d'); }
+  const b = c.baseCtx; b.setTransform(1, 0, 0, 1, 0, 0); b.globalCompositeOperation = 'source-over'; b.globalAlpha = 1; b.clearRect(0, 0, w, h);
+  b.save(); b.translate(e.cx, e.cy); b.rotate(c.axisAngle);          // +u = toward the fingertip
+  const u0 = e.umin - 4, u1 = e.umax + 4, v0 = e.vmin - 4, v1 = e.vmax + 4, L = e.umax - e.umin, Wd = e.vmax - e.vmin, col = st.color;
+  const rect = () => b.fillRect(u0, v0, u1 - u0, v1 - v0);
+
+  if (st.finish === 'chrome') {
+    const g = b.createLinearGradient(u0, 0, u1, 0);
+    [[0, lighten(col, .55)], [.2, col], [.42, darken(col, .5)], [.62, lighten(col, .4)], [.82, col], [1, lighten(col, .65)]].forEach(([o, cc]) => g.addColorStop(o, cc));
+    b.fillStyle = g;
+  } else if (st.art === 'ombre') {
+    const g = b.createLinearGradient(u0, 0, u1, 0); g.addColorStop(0, col); g.addColorStop(1, st.color2); b.fillStyle = g;
+  } else b.fillStyle = st.finish === 'cateye' ? darken(col, .18) : col;
+  rect();
+
+  if (st.art === 'french') {                                         // smile-line tip
+    const xb = e.umax - L * .27, k = Wd * .12;
+    b.fillStyle = st.color2; b.beginPath(); b.moveTo(xb, v0); b.quadraticCurveTo(xb - 2 * k, (v0 + v1) / 2, xb, v1); b.lineTo(u1, v1); b.lineTo(u1, v0); b.closePath(); b.fill();
+  }
+  if (st.finish === 'pearl') {
+    const g = b.createLinearGradient(u0, v0, u1, v1);
+    g.addColorStop(0, rgba(hueShift(col, -30), .38)); g.addColorStop(.5, 'rgba(255,255,255,.22)'); g.addColorStop(1, rgba(hueShift(col, 30), .38)); b.fillStyle = g; rect();
+  } else if (st.finish === 'holo') {
+    const g = b.createLinearGradient(u0, v0, u1, v1); for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, `hsla(${i * 60},90%,72%,.22)`); b.fillStyle = g; rect();
+  } else if (st.finish === 'glitter') {
+    const pal = ['#ffffff', lighten(col, .7), '#ffe7a8'];
+    for (const s of c.sparkles) { b.fillStyle = rgba(pal[s.hue], .85); b.beginPath(); b.arc(s.u, s.v, s.r, 0, 6.283); b.fill(); }
+  }
+  // curvature (across) + cuticle shading (along)
+  const cg = b.createLinearGradient(0, v0, 0, v1);
+  cg.addColorStop(0, 'rgba(0,0,0,.20)'); cg.addColorStop(.2, 'rgba(0,0,0,.04)'); cg.addColorStop(.5, 'rgba(255,255,255,.07)'); cg.addColorStop(.8, 'rgba(0,0,0,.05)'); cg.addColorStop(1, 'rgba(0,0,0,.22)');
+  b.fillStyle = cg; rect();
+  const ag = b.createLinearGradient(u0, 0, u1, 0); ag.addColorStop(0, 'rgba(0,0,0,.12)'); ag.addColorStop(.25, 'rgba(0,0,0,0)'); b.fillStyle = ag; rect();
+  b.restore();
+  b.globalCompositeOperation = 'destination-in'; b.drawImage(c.mask, 0, 0); b.globalCompositeOperation = 'source-over';
+  c.baseKey = key;
+}
+
+function streak(s, e, center, half, alpha) {
+  const g = s.createLinearGradient(0, e.vmin, 0, e.vmax), lo = clamp(center - half, 0, 1), hi = clamp(center + half, 0, 1), mid = clamp(center, lo, hi);
+  g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(lo, 'rgba(255,255,255,0)'); g.addColorStop(mid, `rgba(255,255,255,${alpha})`); g.addColorStop(hi, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  s.fillStyle = g; s.fillRect(e.umin - 5, e.vmin - 5, e.umax - e.umin + 10, e.vmax - e.vmin + 10);
+}
+function bandU(s, e, center, half, color, alpha) {
+  const g = s.createLinearGradient(e.umin, 0, e.umax, 0), lo = clamp(center - half, 0, 1), hi = clamp(center + half, 0, 1), mid = clamp(center, lo, hi);
+  g.addColorStop(0, rgba(color, 0)); g.addColorStop(lo, rgba(color, 0)); g.addColorStop(mid, rgba(color, alpha)); g.addColorStop(hi, rgba(color, 0)); g.addColorStop(1, rgba(color, 0));
+  s.fillStyle = g; s.fillRect(e.umin - 5, e.vmin - 5, e.umax - e.umin + 10, e.vmax - e.vmin + 10);
+}
+
+/* Cached base + a cheap per-frame highlight pass (moves with finger rotation / tilt). */
+function composeNail(c, st, pose, now) {
+  if (!SHINY.has(st.finish)) return c.base;
+  const w = c.base.width, h = c.base.height, e = c.ext, Wd = e.vmax - e.vmin, L = e.umax - e.umin;
+  if (!c.scratch) { c.scratch = mk(w, h); c.scratchCtx = c.scratch.getContext('2d'); }
+  const s = c.scratchCtx; s.setTransform(1, 0, 0, 1, 0, 0); s.globalCompositeOperation = 'source-over'; s.globalAlpha = 1; s.clearRect(0, 0, w, h); s.drawImage(c.base, 0, 0);
+  s.globalCompositeOperation = 'source-atop'; s.globalAlpha=pose.shine; s.translate(e.cx, e.cy); s.rotate(c.axisAngle);
+  const shift = .18 * Math.sin(pose.rot) + .12 * pose.tilt + .23 * Math.sin(pose.roll) - .14, center = clamp(.5 + shift, .2, .8);
+
+  switch (st.finish) {
+    case 'glossy': {
+      streak(s, e, center, .23, .26);
+      const rx = e.umax - L * .24, ry = lerp(e.vmin, e.vmax, clamp(center - .16, .12, .5)), rad = Math.max(2, Wd * .17);
+      const g = s.createRadialGradient(rx, ry, 0, rx, ry, rad); g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); s.fillStyle = g; s.fillRect(rx - rad, ry - rad, rad * 2, rad * 2);
+      break;
     }
-
-    if (typeof Hands === 'undefined' || typeof Camera === 'undefined') {
-      alert('MediaPipe did not load. Check your internet connection and refresh the page.');
-      return;
+    case 'chrome': streak(s, e, center, .24, .5); streak(s, e, clamp(center + .3, .1, .95), .09, .3); break;
+    case 'pearl': streak(s, e, center, .4, .17); break;
+    case 'cateye': {
+      const pu = clamp(.5 + shift * 1.6, .22, .78);
+      bandU(s, e, pu, .3, lighten(st.color, .5), .22); bandU(s, e, pu, .075, lighten(st.color, .8), .9);
+      break;
     }
-
-    startBtn.disabled = true;
-    startBtn.textContent = 'Camera Running';
-    trackingStatus.textContent = 'Starting camera…';
-
-    hands = new Hands({
-      locateFile(file) {
-        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+    case 'glitter':
+      streak(s, e, center, .25, .12);
+      s.fillStyle = '#fff';
+      for (const sp of c.sparkles) {
+        let tw = Math.max(0, Math.sin(now / 260 + sp.ph)); tw = tw * tw * tw; if (tw < .06) continue;
+        s.globalAlpha = tw*pose.shine; s.fillRect(sp.u - sp.r * 2.4, sp.v - .4, sp.r * 4.8, .8); s.fillRect(sp.u - .4, sp.v - sp.r * 2.4, .8, sp.r * 4.8);
       }
-    });
-
-    hands.setOptions({
-      maxNumHands: 1,
-      modelComplexity: 1,
-      minDetectionConfidence: 0.70,
-      minTrackingConfidence: 0.70
-    });
-
-    hands.onResults(onResults);
-
-    camera = new Camera(video, {
-      onFrame: async () => {
-        await hands.send({ image: video });
-      },
-      width: 960,
-      height: 720
-    });
-
-    await camera.start();
-    captureBtn.disabled = false;
-    trackingStatus.textContent = 'Camera live';
-  } catch (error) {
-    console.error('Camera error:', error);
-    startBtn.disabled = false;
-    startBtn.textContent = 'Start Camera';
-    trackingStatus.textContent = 'Camera error';
-    alert(`Camera failed: ${error.message}`);
+      s.globalAlpha = 1; break;
+    case 'holo': {
+      const ph = pose.rot * 1.5 + pose.tilt, g = s.createLinearGradient(e.umin, e.vmin, e.umax, e.vmax);
+      for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, `hsla(${(i * 60 + ph * 120 + 720) % 360},95%,70%,.34)`);
+      s.fillStyle = g; s.fillRect(e.umin - 5, e.vmin - 5, L + 10, Wd + 10); streak(s, e, center, .2, .18); break;
+    }
   }
+  s.setTransform(1, 0, 0, 1, 0, 0); s.globalCompositeOperation = 'source-over';
+  return c.scratch;
 }
 
-function onResults(results) {
-  const image = results.image;
-  const width = image.width || video.videoWidth || 960;
-  const height = image.height || video.videoHeight || 720;
-  ensureCanvasSize(width, height);
+function poseFor(c, lm, W, H) {
+  const f = FINGERS[c.fingerIndex], nt = toPx(lm[f.tip], W, H), nd = toPx(lm[f.dip], W, H);
+  const ol = dist(c.tip, c.dip), nl = dist(nt, nd);
+  if (ol < 4 || nl < 4) return null;
+  const rot = normAngle(Math.atan2(nt.y - nd.y, nt.x - nd.x) - c.axisAngle);
+  if (Math.abs(rot) > Math.PI * .55) return null;
+  const tilt = clamp(((lm[f.tip].z || 0) - (lm[f.dip].z || 0)) / Math.max(.015, Math.hypot(lm[f.tip].x - lm[f.dip].x, lm[f.tip].y - lm[f.dip].y)), -1, 1);
+  const roll=palmRoll(lm,W,H);
+  const width=clamp(Math.cos(roll)/Math.max(.35,Math.cos(c.roll)),.65,1.25);
+  return { tip: nt, width, roll, s: clamp(nl / ol, .68, 1.45), rot, tilt };
+}
 
-  const landmarks = results.multiHandLandmarks?.[0] || null;
-  lastLandmarks = landmarks ? cloneLandmarks(landmarks) : null;
-
-  frameCtx.setTransform(1, 0, 0, 1, 0, 0);
-  frameCtx.clearRect(0, 0, width, height);
-  frameCtx.drawImage(image, 0, 0, width, height);
-
-  if (landmarks) {
-    trackingStatus.textContent = 'Hand tracked';
-    if (aiReady && !aiBusy && performance.now() - lastAiRunAt >= AI_INTERVAL_MS) {
-      lastAiRunAt = performance.now();
-      scheduleAiSegmentation(image, landmarks, width, height);
+// Per-finger evidence, not just "hand present". No handedness or mirroring assumption.
+const hiddenSince=Array(5).fill(-Infinity);
+let pictureBounds=null;
+function fingerExposure(lm,i,W,H){
+  const f=FINGERS[i],tip=lm[f.tip],dip=lm[f.dip],pip=lm[f.pip],root=lm[f.thumb?1:f.tip-3];
+  const vx=(tip.x-dip.x)*W,vy=(tip.y-dip.y)*H,distal=Math.hypot(vx,vy);
+  const bx=(pip.x-root.x)*W,by=(pip.y-root.y)*H;
+  // Thumb has a different joint layout: use the preceding thumb segment.
+  const px=f.thumb?(dip.x-pip.x)*W:bx,py=f.thumb?(dip.y-pip.y)*H:by;
+  const base=Math.hypot(px,py);
+  const dz=((tip.z||0)-(dip.z||0))*W;
+  const projection=distal/Math.max(1,Math.hypot(distal,dz));
+  const turn=(vx*px+vy*py)/Math.max(1,distal*base);
+  const palm=Math.hypot((lm[9].x-lm[0].x)*W,(lm[9].y-lm[0].y)*H);
+  if(distal<3 || tip.x<0 || tip.x>1 || tip.y<0 || tip.y>1)return 0;
+  // A reversed distal segment alone can still show a real nail.
+  // Suppress it when the fingertip has also folded back toward the palm.
+  const inward=palm>8 && Math.hypot((tip.x-lm[0].x)*W,(tip.y-lm[0].y)*H) <
+      Math.hypot((root.x-lm[0].x)*W,(root.y-lm[0].y)*H)+palm*.12;
+  const bend=inward && base>3 ? clamp((turn+.70)/.65,0,1):1;
+  return Math.min(bend,clamp((projection-.18)/.55,0,1));
+}
+// Detect baked-in letterboxing in the clean frame, not in the painted preview.
+// Require flat, paired black strips and a brighter interior; a dim frame alone is insufficient.
+function blackBars(data,nx,ny,W,H){
+  function edge(horizontal){
+    const depth=horizontal?ny:nx,span=horizontal?nx:ny;
+    function dark(row,outer){let hits=0;for(let j=0;j<span;j++){
+      const k=4*(horizontal?row*nx+j:j*nx+row);
+      if(Math.max(data[k],data[k+1],data[k+2])<=12)hits++;
+    }return hits/span>=(outer ? .75 : .94);}
+    let a=0,b=0;while(a<depth && dark(a,a===0))a++;while(b<depth&&dark(depth-1-b,b===0))b++;
+    if(!a||!b||a+b>depth*.48||Math.abs(a-b)>2)return [0,0];
+    return [a/depth,b/depth];
+  }
+  const [top,bottom]=edge(true),[left,right]=edge(false);
+  return {x:left*W,y:top*H,w:(1-left-right)*W,h:(1-top-bottom)*H};
+}
+function drawNails(handsLm, now, W, H) {
+  if (!handsLm.length) return 0;
+  let drawn = 0; const visible=handsLm.map(()=>new Set());
+  const exposure=handsLm.map(lm=>FINGERS.map((_,i)=>fingerExposure(lm,i,W,H)));
+  const liveFrame=state.mode==='live';
+  if(liveFrame)exposure[0].forEach((v,i)=>{if(v<.10)hiddenSince[i]=now;});
+  const bounds=liveFrame&&pictureBounds?pictureBounds:{x:0,y:0,w:W,h:H};
+  fctx.save();fctx.beginPath();fctx.rect(bounds.x,bounds.y,bounds.w,bounds.h);fctx.clip();
+  if (state.compare) {                                    // only the "after" side gets polish
+    const s = state.split / 100 * W; fctx.beginPath();
+    if (state.mirror) fctx.rect(0, 0, W - s, H); else fctx.rect(s, 0, W - s, H);
+    fctx.clip();
+  }
+  for (const c of components) {
+    const lm = handsLm[c.handIndex]; if (!lm) continue;
+    let fade = 1;
+    if (!c.persistent) { const age = now - (c.receivedAt ?? c.detectedAt); if (age > maskHold) continue; fade = clamp((maskHold - age) / 350, 0, 1); }
+    let e=exposure[c.handIndex][c.fingerIndex];
+    if(e<.10)continue;
+    const occluded=liveFrame && c.detectedAt<=hiddenSince[c.fingerIndex];
+    
+    fade*=e;if(fade<.08)continue;
+    const pose = poseFor(c, lm, W, H); if (!pose) continue;
+    const match=liveFrame && !live.missing ? textureLock(c,clean,pose) : null;
+    if(occluded){
+      // Reappearance must have fresh pixel evidence; never paint from landmarks alone.
+      if(!(match?.strong && e>.78 && now-hiddenSince[c.fingerIndex]>65)){recoveryRequested=true;continue;}
     }
+    if(liveFrame)fade*=continuity(c,now,e,match);
+    if(fade<.08)continue;
+    if(match){pose.tip={x:pose.tip.x+match.x,y:pose.tip.y+match.y};}
+    const tip=pose.tip;
+    if(tip.x<bounds.x||tip.y<bounds.y||tip.x>bounds.x+bounds.w||tip.y>bounds.y+bounds.h)continue;
+    const edge=Math.max(.22,Math.cos(pose.roll))*e;
+    pose.shine=.18+.82*edge;
+    pose.width*=.72+.28*edge;
+    ensureMask(c);
+    let src, alpha;
+    if (ai.showMask) {
+      if (!c.diag) { c.diag = mk(c.mask.width, c.mask.height); }
+      const d = c.diag.getContext('2d'); d.globalCompositeOperation = 'source-over'; d.clearRect(0, 0, c.diag.width, c.diag.height);
+      d.fillStyle = 'rgb(20,255,90)'; d.fillRect(0, 0, c.diag.width, c.diag.height); d.globalCompositeOperation = 'destination-in'; d.drawImage(c.mask, 0, 0);
+      src = c.diag; alpha = .92 * fade;
+    } else {
+      const st = styleFor(c.fingerIndex); ensureBase(c, st);
+      src = composeNail(c, st, pose, now);
+      alpha = fade * (st.finish === 'natural' ? st.opacity * .78 : st.opacity);
+    }
+    fctx.save(); fctx.globalAlpha = alpha;
+    fctx.translate(pose.tip.x, pose.tip.y); fctx.rotate(pose.rot); fctx.scale(pose.s, pose.s); fctx.rotate(c.axisAngle); fctx.scale(1,pose.width); fctx.rotate(-c.axisAngle); fctx.translate(-c.tip.x, -c.tip.y);
+    fctx.drawImage(src, c.x, c.y); fctx.restore();
+    drawn++; visible[c.handIndex].add(c.fingerIndex);
+  }
+  if((!guest && el.useFallback?.checked) && !ai.showMask)handsLm.forEach((lm,i)=>drawFallback(lm,W,H,visible[i],i,exposure[i],bounds));
+  fctx.restore();
+  return drawn;
+}
+
+/* ------------------------------------------------------------------ landmark fallback */
+function drawFallback(lm, W, H, visible, handIndex, exposure,bounds) {
+  const shape = el.nailShape?.value || 'almond', size = Number(el.nailSize?.value || 1), vOff = Number(el.verticalOffset?.value || 0);
+  FINGERS.forEach((f, i) => {
+    if(visible.has(i)||exposure[i]<.25)return;
+    const tip = toPx(lm[f.tip], W, H), dip = toPx(lm[f.dip], W, H), pip = toPx(lm[f.pip], W, H);
+    if(tip.x<bounds.x||tip.y<bounds.y||tip.x>bounds.x+bounds.w||tip.y>bounds.y+bounds.h)return;
+    const dx = tip.x - dip.x, dy = tip.y - dip.y, up = Math.hypot(dx, dy); if (up < 5) return;
+    const ux = dx / up, uy = dy / up;
+    let w = dist(dip, pip) * .55 * size * f.wBoost, h = up * .95 * size * f.hBoost;
+    if (f.thumb) { w *= 1.15; h *= .9; }
+    const tx = tip.x - ux * up * f.shift, ty = tip.y - uy * up * f.shift + vOff, ta = Math.atan2(dy, dx) + Math.PI / 2, sm = (state.mode==='photo'?{}:smoothNails[i]);
+    if (!sm.ready) Object.assign(sm, { x: tx, y: ty, w, h, a: ta, ready: true });
+    else { sm.x = lerp(sm.x, tx, .45); sm.y = lerp(sm.y, ty, .45); sm.w = lerp(sm.w, w, .35); sm.h = lerp(sm.h, h, .35); sm.a += normAngle(ta - sm.a) * .25; }
+    const st = styleFor(i);
+    fctx.save(); fctx.translate(sm.x, sm.y); fctx.rotate(sm.a); if (f.thumb) fctx.rotate(-.25);
+    const g = fctx.createLinearGradient(0, -sm.h / 2, 0, sm.h / 2);
+    g.addColorStop(0, lighten(st.color, st.finish === 'matte' ? .06 : .17)); g.addColorStop(.5, st.color); g.addColorStop(1, darken(st.color, .11));
+    fctx.globalAlpha = st.opacity*exposure[i]; fctx.fillStyle = g; nailPath(fctx, sm.w, sm.h, shape); fctx.fill(); fctx.restore();
+  });
+}
+function nailPath(c, w, h, shape) {
+  c.beginPath();
+  if (shape === 'square') { const r = w * .12; c.roundRect ? c.roundRect(-w / 2, -h / 2, w, h, r) : c.rect(-w / 2, -h / 2, w, h); return; }
+  if (shape === 'coffin') { c.moveTo(-w * .32, -h / 2); c.lineTo(w * .32, -h / 2); c.lineTo(w * .5, h / 2); c.lineTo(-w * .5, h / 2); c.closePath(); return; }
+  if (shape === 'stiletto') { c.moveTo(0, -h / 2); c.lineTo(w * .48, h / 2); c.lineTo(-w * .48, h / 2); c.closePath(); return; }
+  if (shape === 'round') { c.ellipse(0, 0, w / 2, h / 2, 0, 0, 6.283); return; }
+  c.moveTo(0, -h / 2); c.bezierCurveTo(w * .46, -h * .3, w * .42, h * .28, w * .25, h * .45); c.bezierCurveTo(w * .1, h * .55, -w * .1, h * .55, -w * .25, h * .45);
+  c.bezierCurveTo(-w * .42, h * .28, -w * .46, -h * .3, 0, -h / 2); c.closePath();
+}
+function drawDebug(lm, W, H) {
+  fctx.save(); fctx.fillStyle = '#00f59b';
+  for (const f of FINGERS) for (const i of [f.tip, f.dip, f.pip]) { const p = toPx(lm[i], W, H); fctx.beginPath(); fctx.arc(p.x, p.y, 4, 0, 6.283); fctx.fill(); }
+  fctx.restore();
+}
+
+/* ------------------------------------------------------------------ frame plumbing */
+function ensureSize(W, H) {
+  if (frameCanvas.width === W && frameCanvas.height === H) return;
+  frameCanvas.width = canvas.width = W; frameCanvas.height = canvas.height = H;
+  stage.style.aspectRatio = `${W} / ${H}`;
+}
+function present() {
+  const W = frameCanvas.width, H = frameCanvas.height;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (state.mirror) ctx.setTransform(-1, 0, 0, 1, W, 0);
+  ctx.drawImage(frameCanvas, 0, 0);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (state.compare) {
+    const x = state.split / 100 * W;
+    ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(x - 1, 0, 2, H);
+    ctx.beginPath(); ctx.arc(x, H / 2, 14, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#925861'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('↔', x, H / 2 + 1);
+  }
+  if (!state.hasFrame) { state.hasFrame = true; emptyEl.classList.add('hidden'); if(el.captureBtn)el.captureBtn.disabled = false; }
+}
+function sampleLight(now) {
+  if (pictureBounds && now - lastLight < 450) return lightState;
+  lastLight = now; lctx.drawImage(frameCanvas, 0, 0, 32, 24);
+  const d = lctx.getImageData(0, 0, 32, 24).data; let sum = 0;
+  pictureBounds=blackBars(d,32,24,frameCanvas.width,frameCanvas.height);
+  for (let i = 0; i < d.length; i += 4) sum += .2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2];
+  const avg = sum / (d.length / 4); lightState = avg < 45 ? 'dark' : avg > 225 ? 'bright' : 'ok';
+  return lightState;
+}
+function tickFps(now) { fpsCount++; if (now-fpsT>=1000) { liveFps=Math.round(fpsCount*1000/(now-fpsT));el.fpsValue.textContent=`${liveFps} fps`;fpsCount=0;fpsT=now;updateRuntimeStatus(); } }
+function requestRender() {
+  if (state.mode !== 'photo' || renderQueued) return;
+  renderQueued = true; requestAnimationFrame(() => { renderQueued = false; renderPhoto(); });
+}
+
+/* ------------------------------------------------------------------ live camera */
+function makeHands(opts) {
+  const h = new window.Hands({ locateFile: f => `${MEDIAPIPE_BASE}${f}` });
+  h.setOptions(opts); return h;
+}
+async function startCamera() {
+  if (live.running) { stopCamera(); return; }
+  if (!navigator.mediaDevices?.getUserMedia) { flash('error', 'Camera access is not supported in this browser.'); return; }
+  if (!window.Hands) { flash('error', 'Hand tracking failed to load. Check your connection and refresh.'); return; }
+  el.startBtn.disabled = true; el.startBtn.textContent = 'Starting…'; el.trackingStatus.textContent = 'Starting camera…';
+  const id=++modeId;
+  try {
+    leavePhoto();
+    const [qw, qh] = MOBILE ? QUALITY.fast : (QUALITY[el.cameraQuality?.value || 'fast'] || QUALITY.fast);
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { frameRate:{ideal:MOBILE?24:30,max:30}, facingMode: live.facing, width: { ideal: qw }, height: { ideal: qh } } });
+    if(id!==modeId){stream.getTracks().forEach(t=>t.stop());return;} live.stream=stream;
+    const track = live.stream.getVideoTracks()[0], fm = track.getSettings?.().facingMode;
+    state.mirror = fm !== 'environment';
+    video.srcObject = live.stream; await video.play();
+
+    if(id!==modeId)return;
+    el.trackingStatus.textContent = 'Loading hand tracker…';
+    live.hands = makeHands({ maxNumHands: 1, modelComplexity: MOBILE || (el.cameraQuality?.value || 'fast') === 'fast' ? 0 : 1, minDetectionConfidence: .6, minTrackingConfidence: .6 });
+    live.hands.onResults(r=>{if(id===modeId)onLiveResults(r);});
+    await live.hands.initialize();
+
+    if(id!==modeId)return;
+    fpsT=performance.now();fpsCount=0;liveFps=0;lastFrameStarted=0;nextAiAllowedAt=0;
+    state.mode = 'live'; live.running = true; live.hasHand = false; components = []; resetFilters();
+    el.startBtn.textContent = 'Stop Camera'; el.startBtn.disabled = false; el.flipBtn.disabled = false;
+    el.trackingStatus.textContent = 'Camera live';
+    el.arMessage.textContent='';el.arMessage.className='alert hidden';
+    pump();
+  } catch (err) {
+    if(id!==modeId)return;
+    console.error('Camera error:', err);
+    stopCamera();
+    flash('error', err && err.name === 'NotAllowedError' ? 'Camera permission was denied. Allow camera access and try again.' : `Camera failed: ${err.message || err}`);
+  }
+}
+function stopCamera() {
+  clean=null;recoveryRequested=false;pictureBounds=null;hiddenSince.fill(-Infinity); ++modeId; ++photoJob; clearTimeout(photoTimer);
+  live.running = false; live.busy = false;
+  try { live.stream?.getTracks().forEach(t => t.stop()); } catch (_) {}
+  live.stream = null; video.srcObject = null;
+  try { live.hands?.close()?.catch(()=>{}); } catch (_) {}
+  live.hands = null; live.hasHand = false; live.lastLm = null; components = []; epoch++;
+  if (state.mode === 'live') state.mode = 'idle';
+  el.startBtn.disabled = false; el.startBtn.textContent = 'Start Camera'; el.flipBtn.disabled = true;
+  el.trackingStatus.textContent = 'Camera off'; el.nailCount.textContent = '0 nails'; el.fpsValue.textContent = '— fps';
+  if (state.mode === 'idle' && !state.hasFrame) emptyEl.classList.remove('hidden');
+}
+const trackerFrame=mk(), trackerCtx=trackerFrame.getContext('2d');
+function schedulePump() {
+  if (!live.running) return;
+  const id=modeId, next=()=>{if(id===modeId)pump();};
+  if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(next); else requestAnimationFrame(next);
+}
+async function pump() {
+  if (!live.running) return;
+  const id=modeId;
+  if (!document.hidden && performance.now()-lastFrameStarted>=FRAME_INTERVAL && !live.busy && video.readyState >= 2 && live.hands) {
+    live.busy = true;lastFrameStarted=performance.now();
+    try { const limit=MOBILE?480:Math.max(...(QUALITY[el.cameraQuality?.value||'fast']||QUALITY.fast));const [w,h]=processingSize(video.videoWidth,video.videoHeight,limit);if(w&&h){if(trackerFrame.width!==w)trackerFrame.width=w;if(trackerFrame.height!==h)trackerFrame.height=h;trackerCtx.drawImage(video,0,0,w,h);await live.hands.send({image:trackerFrame});} } catch (e) { console.error('Tracking error:', e); } finally { if(id===modeId)live.busy = false; }
+  }
+  if(id===modeId)schedulePump();
+}
+async function flipCamera() {
+  if (!live.running) return;
+  live.facing = live.facing === 'user' ? 'environment' : 'user';
+  stopCamera(); await startCamera();
+}
+
+function onLiveResults(results) {
+  if (!live.running || state.mode !== 'live') return;
+  const now = performance.now(), W = trackerFrame.width, H = trackerFrame.height;
+  ensureSize(W, H);
+  fctx.setTransform(1, 0, 0, 1, 0, 0); fctx.globalAlpha = 1; fctx.globalCompositeOperation = 'source-over';
+  fctx.drawImage(trackerFrame, 0, 0, W, H);
+  const light = sampleLight(now);
+
+  const raw = results.multiHandLandmarks && results.multiHandLandmarks[0];
+  let lm = null;
+  if (raw) {
+    const gap=now-live.lastSeen, prior=live.lastLm;
+    const palm=Math.max(16,dist(toPx(raw[0],W,H),toPx(raw[9],W,H)));
+    const changed=live.missing>0 && prior && dist(toPx(prior[0],W,H),toPx(raw[0],W,H))>palm*.85;
+    if (!live.hasHand || changed) { resetFilters(); smoothNails.forEach(v=>v.ready=false); hiddenSince.fill(-Infinity);recoveryRequested=true;epoch++; components = []; live.hasHand = true; }
+    live.missing = 0; live.lastSeen = now;
+    clean=aiReady ? readProbe(frameCanvas) : null;
+    lm = followMeasured(raw, now,W,H); live.lastLm = lm;
+    if (aiReady && !aiBusy && now>=nextAiAllowedAt && now - lastAiRunAt >= (recoveryRequested?Math.min(220,nextAiDelay):nextAiDelay)) { recoveryRequested=false;lastAiRunAt = now; scheduleAi([raw], W, H); }
   } else {
-    trackingStatus.textContent = 'Show the back of one hand';
-    arGuide.textContent = 'Show the back of one hand with nails facing the camera';
+    live.missing++;
+    if (live.lastLm && now - live.lastSeen < 90) lm = live.lastLm;            // bridge 1–2 dropped frames
+    else if (now-live.lastSeen>320 && live.hasHand) { live.hasHand = false; components = []; epoch++; }
   }
-
-  renderCurrentFrame(image, landmarks, width, height);
-
-  ctx.save();
-  ctx.setTransform(-1, 0, 0, 1, width, 0);
-  ctx.drawImage(frameCanvas, 0, 0, width, height);
-  ctx.restore();
-
-  latestImage = canvas.toDataURL('image/png');
-}
-
-function ensureCanvasSize(width, height) {
-  if (currentFrameWidth === width && currentFrameHeight === height) return;
-  currentFrameWidth = width;
-  currentFrameHeight = height;
-
-  for (const c of [canvas, frameCanvas, liveMaskCanvas, expandedMaskCanvas, featherMaskCanvas, polishCanvas, originalMaskCanvas]) {
-    c.width = width;
-    c.height = height;
-  }
-}
-
-function renderCurrentFrame(image, landmarks, width, height) {
-  const settings = getSettings();
-  const hasAiMask = landmarks && buildTrackedAiMask(landmarks, width, height);
-
-  if (hasAiMask) {
-    applyCoverageAndFeather(settings.coverageBoost, settings.edgeSoftness, width, height);
-    drawMaskedPolish(image, settings, width, height);
-    frameCtx.drawImage(polishCanvas, 0, 0, width, height);
-    arGuide.textContent = `${aiComponents.length} AI nail mask${aiComponents.length === 1 ? '' : 's'} attached to tracked fingers`;
-  } else if (landmarks && settings.useFallback) {
-    drawLandmarkFallback(landmarks, settings);
-    arGuide.textContent = 'AI mask not ready — using landmark fallback';
-  } else if (landmarks) {
-    arGuide.textContent = aiReady ? 'AI is looking for visible nail pixels…' : 'AI model loading — keep your hand steady';
-  }
-
-  if (landmarks && settings.showDebug) {
-    drawDebugLandmarksOnFrame(landmarks);
-  }
-}
-
-function applyCoverageAndFeather(boost, softness, width, height) {
-  expandedMaskCtx.setTransform(1, 0, 0, 1, 0, 0);
-  expandedMaskCtx.clearRect(0, 0, width, height);
-
-  if (boost <= 0) {
-    expandedMaskCtx.drawImage(liveMaskCanvas, 0, 0);
-  } else {
-    for (let y = -boost; y <= boost; y++) {
-      for (let x = -boost; x <= boost; x++) {
-        if (x * x + y * y <= boost * boost + 0.5) {
-          expandedMaskCtx.drawImage(liveMaskCanvas, x, y);
-        }
-      }
-    }
-  }
-
-  featherMaskCtx.setTransform(1, 0, 0, 1, 0, 0);
-  featherMaskCtx.clearRect(0, 0, width, height);
-  featherMaskCtx.filter = softness > 0 ? `blur(${softness}px)` : 'none';
-  featherMaskCtx.drawImage(expandedMaskCanvas, 0, 0);
-  featherMaskCtx.filter = 'none';
-}
-
-function drawMaskedPolish(image, settings, width, height) {
-  polishCtx.setTransform(1, 0, 0, 1, 0, 0);
-  polishCtx.clearRect(0, 0, width, height);
-
-  polishCtx.globalCompositeOperation = 'source-over';
-  polishCtx.globalAlpha = 1;
-  polishCtx.filter = 'none';
-
-
-  /*
-  |--------------------------------------------------------------------------
-  | DEBUG AI MASK
-  |--------------------------------------------------------------------------
-  |
-  | If "Show AI Mask in Green" is enabled, display the segmentation mask.
-  |
-  */
-
-  if (settings.showMask) {
-    polishCtx.fillStyle = 'rgba(20, 255, 90, 0.92)';
-    polishCtx.fillRect(0, 0, width, height);
-
-    polishCtx.globalCompositeOperation = 'destination-in';
-    polishCtx.drawImage(featherMaskCanvas, 0, 0);
-
-    polishCtx.globalCompositeOperation = 'source-over';
-    return;
-  }
-
-
-  /*
-  |--------------------------------------------------------------------------
-  | SOLID BASE POLISH
-  |--------------------------------------------------------------------------
-  |
-  | IMPORTANT:
-  |
-  | Previously:
-  |
-  |     globalAlpha = settings.strength;
-  |
-  | If strength was 82%, the original nail/skin remained visible.
-  |
-  | Now the slider controls COLOR INTENSITY rather than transparency.
-  | The nail stays almost completely opaque.
-  |
-  */
-
-  let baseOpacity;
-
-  if (settings.finish === 'natural') {
-    baseOpacity = clamp(
-      0.86 + settings.strength * 0.12,
-      0.88,
-      0.98
-    );
-  } else {
-    baseOpacity = clamp(
-      0.91 + settings.strength * 0.09,
-      0.93,
-      1.00
-    );
-  }
-
-
-  /*
-  |--------------------------------------------------------------------------
-  | 1. OPAQUE BASE COAT
-  |--------------------------------------------------------------------------
-  */
-
-  polishCtx.globalCompositeOperation = 'source-over';
-  polishCtx.globalAlpha = baseOpacity;
-
-  polishCtx.fillStyle = settings.color;
-  polishCtx.fillRect(
-    0,
-    0,
-    width,
-    height
-  );
-
-
-  /*
-  |--------------------------------------------------------------------------
-  | 2. SMALL AMOUNT OF NATURAL SHADING
-  |--------------------------------------------------------------------------
-  |
-  | We only use a very tiny part of the original camera image.
-  |
-  | This lets the nail retain a little natural curvature without making
-  | the polish transparent.
-  |
-  */
-
-  polishCtx.globalCompositeOperation = 'multiply';
-
-  if (settings.finish === 'matte') {
-
-    polishCtx.globalAlpha = 0.08;
-
-  } else if (settings.finish === 'natural') {
-
-    polishCtx.globalAlpha = 0.06;
-
-  } else {
-
-    polishCtx.globalAlpha = 0.045;
-  }
-
-  polishCtx.drawImage(
-    image,
-    0,
-    0,
-    width,
-    height
-  );
-
-
-  /*
-  |--------------------------------------------------------------------------
-  | 3. DEPTH / CURVATURE
-  |--------------------------------------------------------------------------
-  |
-  | Adds subtle brightness on top and darkness toward the bottom.
-  |
-  | This helps prevent the solid color from looking like flat paint.
-  |
-  */
-
-  polishCtx.globalCompositeOperation = 'source-over';
-  polishCtx.globalAlpha = 1;
-
-  const depthGradient =
-    polishCtx.createLinearGradient(
-      0,
-      0,
-      0,
-      height
-    );
-
-  depthGradient.addColorStop(
-    0.00,
-    'rgba(255,255,255,0.045)'
-  );
-
-  depthGradient.addColorStop(
-    0.48,
-    'rgba(255,255,255,0.00)'
-  );
-
-  depthGradient.addColorStop(
-    1.00,
-    'rgba(0,0,0,0.075)'
-  );
-
-  polishCtx.fillStyle = depthGradient;
-
-  polishCtx.fillRect(
-    0,
-    0,
-    width,
-    height
-  );
-
-
-  /*
-  |--------------------------------------------------------------------------
-  | 4. GLOSS / CHROME / PEARL HIGHLIGHTS
-  |--------------------------------------------------------------------------
-  */
-
-  drawPerNailFinishHighlights(settings);
-
-
-  /*
-  |--------------------------------------------------------------------------
-  | 5. CLIP EVERYTHING TO AI NAIL MASK
-  |--------------------------------------------------------------------------
-  |
-  | Nothing outside the detected nail region will remain visible.
-  |
-  */
-
-  polishCtx.globalAlpha = 1;
-
-  polishCtx.globalCompositeOperation =
-    'destination-in';
-
-  polishCtx.drawImage(
-    featherMaskCanvas,
-    0,
-    0
-  );
-
-
-  /*
-  |--------------------------------------------------------------------------
-  | RESET CANVAS
-  |--------------------------------------------------------------------------
-  */
-
-  polishCtx.globalCompositeOperation =
-    'source-over';
-
-  polishCtx.globalAlpha = 1;
-  polishCtx.filter = 'none';
-}
-
-
-
-/*
-|--------------------------------------------------------------------------
-| PER-NAIL FINISH / REFLECTION
-|--------------------------------------------------------------------------
-|
-| Instead of adding one huge white transparent overlay over the whole hand,
-| every detected nail receives its own highlight.
-|
-*/
-
-function drawPerNailFinishHighlights(settings) {
-
-  if (!lastLandmarks) {
-    return;
-  }
-
-  if (!aiComponents.length) {
-    return;
-  }
-
-
-  /*
-  |--------------------------------------------------------------------------
-  | MATTE / NATURAL
-  |--------------------------------------------------------------------------
-  */
-
-  if (
-    settings.finish === 'matte' ||
-    settings.finish === 'natural'
-  ) {
-    return;
-  }
-
-
-  /*
-  |--------------------------------------------------------------------------
-  | DRAW EACH NAIL
-  |--------------------------------------------------------------------------
-  */
-
-  for (const component of aiComponents) {
-
-    const pose =
-      getTrackedComponentPose(
-        component,
-        lastLandmarks
-      );
-
-    if (!pose) {
-      continue;
-    }
-
-
-    const w = Math.max(
-      8,
-      pose.width
-    );
-
-    const h = Math.max(
-      12,
-      pose.height
-    );
-
-
-    polishCtx.save();
-
-    polishCtx.translate(
-      pose.centerX,
-      pose.centerY
-    );
-
-    polishCtx.rotate(
-      pose.rotation
-    );
-
-
-    /*
-    |--------------------------------------------------------------------------
-    | CHROME
-    |--------------------------------------------------------------------------
-    */
-
-    if (settings.finish === 'chrome') {
-
-      polishCtx.globalCompositeOperation =
-        'screen';
-
-      polishCtx.globalAlpha = 0.58;
-
-
-      const chrome =
-        polishCtx.createLinearGradient(
-          -w * 0.55,
-          -h * 0.20,
-
-          w * 0.55,
-          h * 0.20
-        );
-
-
-      chrome.addColorStop(
-        0.00,
-        'rgba(255,255,255,0.03)'
-      );
-
-      chrome.addColorStop(
-        0.30,
-        'rgba(255,255,255,0.16)'
-      );
-
-      chrome.addColorStop(
-        0.43,
-        'rgba(255,255,255,0.92)'
-      );
-
-      chrome.addColorStop(
-        0.53,
-        'rgba(255,255,255,0.20)'
-      );
-
-      chrome.addColorStop(
-        0.72,
-        'rgba(255,255,255,0.62)'
-      );
-
-      chrome.addColorStop(
-        1.00,
-        'rgba(255,255,255,0.04)'
-      );
-
-
-      polishCtx.fillStyle = chrome;
-
-      polishCtx.fillRect(
-        -w * 0.60,
-        -h * 0.60,
-
-        w * 1.20,
-        h * 1.20
-      );
-    }
-
-
-    /*
-    |--------------------------------------------------------------------------
-    | PEARL
-    |--------------------------------------------------------------------------
-    */
-
-    else if (settings.finish === 'pearl') {
-
-      polishCtx.globalCompositeOperation =
-        'screen';
-
-      polishCtx.globalAlpha = 0.28;
-
-
-      const pearl =
-        polishCtx.createRadialGradient(
-
-          -w * 0.12,
-          -h * 0.22,
-          0,
-
-          -w * 0.12,
-          -h * 0.22,
-          Math.max(w, h) * 0.72
-        );
-
-
-      pearl.addColorStop(
-        0.00,
-        'rgba(255,248,255,0.88)'
-      );
-
-      pearl.addColorStop(
-        0.32,
-        'rgba(255,238,250,0.28)'
-      );
-
-      pearl.addColorStop(
-        1.00,
-        'rgba(255,255,255,0.00)'
-      );
-
-
-      polishCtx.fillStyle = pearl;
-
-
-      polishCtx.fillRect(
-        -w * 0.60,
-        -h * 0.60,
-
-        w * 1.20,
-        h * 1.20
-      );
-    }
-
-
-    /*
-    |--------------------------------------------------------------------------
-    | GLOSSY
-    |--------------------------------------------------------------------------
-    */
-
-    else {
-
-      /*
-      | Main reflection strip
-      */
-
-      polishCtx.globalCompositeOperation =
-        'screen';
-
-      polishCtx.globalAlpha = 0.36;
-
-
-      const gloss =
-        polishCtx.createLinearGradient(
-
-          -w * 0.28,
-          -h * 0.45,
-
-          w * 0.18,
-          h * 0.34
-        );
-
-
-      gloss.addColorStop(
-        0.00,
-        'rgba(255,255,255,0.00)'
-      );
-
-      gloss.addColorStop(
-        0.22,
-        'rgba(255,255,255,0.18)'
-      );
-
-      gloss.addColorStop(
-        0.42,
-        'rgba(255,255,255,0.95)'
-      );
-
-      gloss.addColorStop(
-        0.55,
-        'rgba(255,255,255,0.20)'
-      );
-
-      gloss.addColorStop(
-        1.00,
-        'rgba(255,255,255,0.00)'
-      );
-
-
-      polishCtx.fillStyle = gloss;
-
-
-      polishCtx.fillRect(
-
-        -w * 0.42,
-        -h * 0.48,
-
-        w * 0.34,
-        h * 0.68
-      );
-
-
-      /*
-      | Small reflected light spot
-      */
-
-      polishCtx.globalAlpha = 0.24;
-
-
-      const spot =
-        polishCtx.createRadialGradient(
-
-          -w * 0.12,
-          -h * 0.25,
-          0,
-
-          -w * 0.12,
-          -h * 0.25,
-
-          Math.max(
-            4,
-            w * 0.22
-          )
-        );
-
-
-      spot.addColorStop(
-        0.00,
-        'rgba(255,255,255,0.95)'
-      );
-
-      spot.addColorStop(
-        1.00,
-        'rgba(255,255,255,0.00)'
-      );
-
-
-      polishCtx.fillStyle = spot;
-
-
-      polishCtx.beginPath();
-
-      polishCtx.ellipse(
-
-        -w * 0.12,
-        -h * 0.24,
-
-        w * 0.17,
-        h * 0.13,
-
-        0,
-        0,
-        Math.PI * 2
-      );
-
-      polishCtx.fill();
-    }
-
-
-    polishCtx.restore();
-  }
-
-
-  polishCtx.globalAlpha = 1;
-
-  polishCtx.globalCompositeOperation =
-    'source-over';
-}
-
-
-
-/*
-|--------------------------------------------------------------------------
-| GET CURRENT POSITION OF AI NAIL
-|--------------------------------------------------------------------------
-|
-| The segmentation happens only every few milliseconds.
-|
-| This calculates where each nail currently is by using MediaPipe tracking.
-|
-| The reflections therefore move together with each nail.
-|
-*/
-
-function getTrackedComponentPose(
-  component,
-  currentLandmarks
-) {
-
-  const finger =
-    fingers[component.fingerIndex];
-
-
-  if (
-    !finger ||
-    !component.anchorTip ||
-    !component.anchorDip
-  ) {
-    return null;
-  }
-
-
-  const oldTip =
-    component.anchorTip;
-
-  const oldDip =
-    component.anchorDip;
-
-
-  const newTip =
-    landmarkToPoint(
-      currentLandmarks[finger.tip],
-      currentFrameWidth,
-      currentFrameHeight
-    );
-
-
-  const newDip =
-    landmarkToPoint(
-      currentLandmarks[finger.dip],
-      currentFrameWidth,
-      currentFrameHeight
-    );
-
-
-  const oldLength =
-    distance(
-      oldTip,
-      oldDip
-    );
-
-
-  const newLength =
-    distance(
-      newTip,
-      newDip
-    );
-
-
-  if (
-    oldLength < 4 ||
-    newLength < 4
-  ) {
-    return null;
-  }
-
-
-  /*
-  |--------------------------------------------------------------------------
-  | SCALE
-  |--------------------------------------------------------------------------
-  */
-
-  const scale =
-    clamp(
-      newLength / oldLength,
-      0.68,
-      1.45
-    );
-
-
-  /*
-  |--------------------------------------------------------------------------
-  | ROTATION
-  |--------------------------------------------------------------------------
-  */
-
-  const oldAngle =
-    Math.atan2(
-
-      oldTip.y - oldDip.y,
-      oldTip.x - oldDip.x
-    );
-
-
-  const newAngle =
-    Math.atan2(
-
-      newTip.y - newDip.y,
-      newTip.x - newDip.x
-    );
-
-
-  const rotation =
-    normalizeAngle(
-      newAngle - oldAngle
-    );
-
-
-  if (
-    Math.abs(rotation) >
-    Math.PI * 0.55
-  ) {
-    return null;
-  }
-
-
-  /*
-  |--------------------------------------------------------------------------
-  | MOVE ORIGINAL MASK CENTER
-  |--------------------------------------------------------------------------
-  */
-
-  const localX =
-    component.centerX -
-    oldTip.x;
-
-
-  const localY =
-    component.centerY -
-    oldTip.y;
-
-
-  const cos =
-    Math.cos(rotation);
-
-
-  const sin =
-    Math.sin(rotation);
-
-
-  const rotatedX =
-    (
-      localX * cos -
-      localY * sin
-    ) * scale;
-
-
-  const rotatedY =
-    (
-      localX * sin +
-      localY * cos
-    ) * scale;
-
-
-  return {
-
-    centerX:
-      newTip.x +
-      rotatedX,
-
-    centerY:
-      newTip.y +
-      rotatedY,
-
-    width:
-      component.width *
-      scale,
-
-    height:
-      component.height *
-      scale,
-
-    rotation
-  };
-}
-
-function buildTrackedAiMask(currentLandmarks, width, height) {
-  liveMaskCtx.setTransform(1, 0, 0, 1, 0, 0);
-  liveMaskCtx.clearRect(0, 0, width, height);
-
-  if (!aiComponents.length) return false;
 
   let drawn = 0;
-  for (const component of aiComponents) {
-    const finger = fingers[component.fingerIndex];
-    if (!finger) continue;
+  if (lm) {
+    components = components.filter(c => c.persistent || now - (c.receivedAt ?? c.detectedAt) < maskHold);
+    drawn = drawNails([lm], now, W, H);
 
-    const oldTip = component.anchorTip;
-    const oldDip = component.anchorDip;
-    const newTip = landmarkToPoint(currentLandmarks[finger.tip], width, height);
-    const newDip = landmarkToPoint(currentLandmarks[finger.dip], width, height);
-
-    const oldLength = distance(oldTip, oldDip);
-    const newLength = distance(newTip, newDip);
-    if (oldLength < 4 || newLength < 4) continue;
-
-    const scale = clamp(newLength / oldLength, 0.68, 1.45);
-    const oldAngle = Math.atan2(oldTip.y - oldDip.y, oldTip.x - oldDip.x);
-    const newAngle = Math.atan2(newTip.y - newDip.y, newTip.x - newDip.x);
-    const rotation = normalizeAngle(newAngle - oldAngle);
-
-    if (Math.abs(rotation) > Math.PI * 0.55) continue;
-
-    liveMaskCtx.save();
-    liveMaskCtx.translate(newTip.x, newTip.y);
-    liveMaskCtx.rotate(rotation);
-    liveMaskCtx.scale(scale, scale);
-    liveMaskCtx.translate(-oldTip.x, -oldTip.y);
-    liveMaskCtx.drawImage(component.canvas, component.x, component.y, component.width, component.height);
-    liveMaskCtx.restore();
-    drawn++;
+    if (el.showDebug?.value === 'yes') drawDebug(lm, W, H);
   }
+  el.nailCount.textContent = `${drawn} detected nail${drawn === 1 ? '' : 's'}`;
 
-  return drawn > 0;
+  let msg;
+  if (light === 'dark') msg = 'Too dark — face a window or a lamp';
+  else if (light === 'bright') msg = 'Very bright — reduce glare behind your hand';
+  else if (!lm) { msg = 'Show the back of one hand'; el.trackingStatus.textContent = 'Looking for a hand…'; }
+  else {
+    el.trackingStatus.textContent = 'Hand tracked';
+    const size = dist(toPx(lm[0], W, H), toPx(lm[9], W, H)) / Math.min(W, H);
+    if (size < .14) msg = 'Move your hand closer'; else if (size > .6) msg = 'Move your hand back a little';
+    else if (drawn) msg = `${drawn} nail${drawn === 1 ? '' : 's'} tracked`;
+    else msg = aiReady ? 'Looking for nails… spread your fingers slightly' : (aiPhase==='error'?'AI unavailable — tap Retry AI loading':aiPhase==='starting'?'Preparing AI… nail effects will appear when ready':'Downloading AI… nail effects will appear when ready');
+  }
+  setGuide(msg);
+  present(); tickFps(now);
 }
 
-function scheduleAiSegmentation(image, landmarks, width, height) {
-  aiBusy = true;
+/* ------------------------------------------------------------------ photo mode */
+function leavePhoto() { if (state.mode === 'photo') state.mode = 'idle'; components = []; photo.hands = []; }
+function readPhotoHands(src,id){
+  const work=trackerQueue.then(async()=>{
+    if(!inMode(id,'photo'))return [];
+    if(!staticHands){const h=makeHands({staticImageMode:true,maxNumHands:2,modelComplexity:1,minDetectionConfidence:.5});await h.initialize();staticHands=h;}
+    let points=[];staticHands.onResults(r=>{points=(r.multiHandLandmarks||[]).map(cloneLandmarks);});
+    await staticHands.send({image:src});return points;
+  });trackerQueue=work.catch(()=>{});return work;
+}
+function queuePhotoMasks(){
+  const id=modeId,job=++photoJob;clearTimeout(photoTimer);
+  if(!photo.hands.length)return;
+  photoTimer=setTimeout(()=>detectPhoto(id,job),150);
+}
+async function detectPhoto(id,job){
+  const valid=()=>inMode(id,'photo')&&job===photoJob;
+  try{
+    await aiPromise;if(!valid())return;
+    const found=aiReady ? await runAiSegmentation(photoCanvas,photo.hands,ai.confidence,ai.threshold,valid) : [];
+    if(!valid())return;
+    components=found.map(c=>({...c,detectedAt:performance.now(),persistent:true}));
+    el.trackingStatus.textContent='Photo ready';renderPhoto();
+  }catch(e){if(valid()){components=[];renderPhoto();flash('error','Could not detect nails in this photo.');}}
+}
+async function loadPhoto(file) {
+  if(!file)return;
+  if(!file.type.startsWith('image/')||file.size>15*1024*1024){flash('error','Choose an image smaller than 15 MB.');return;}
+  if(!window.Hands){flash('error','Hand tracking could not load.');return;}
+  stopCamera();const id=modeId;state.mode='photo';state.mirror=false;components=[];photo.hands=[];
+  state.hasFrame=false;if(el.captureBtn)el.captureBtn.disabled=true;
+  setGuide('Reading photo…');el.trackingStatus.textContent='Analyzing photo…';
+  try{
+    let bmp;
+    try{bmp=await createImageBitmap(file,{imageOrientation:'from-image'});}
+    catch(_){const url=URL.createObjectURL(file);try{bmp=await new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=reject;img.src=url;});}finally{URL.revokeObjectURL(url);}}
+    if(!inMode(id,'photo')){bmp.close?.();return;}
+    const k=Math.min(1,1600/Math.max(bmp.width,bmp.height)), W=Math.max(1,Math.round(bmp.width*k)), H=Math.max(1,Math.round(bmp.height*k));
+    const snapshot=mk(W,H);snapshot.getContext('2d').drawImage(bmp,0,0,W,H);bmp.close?.();
+    photoCanvas.width=W;photoCanvas.height=H;pctx.drawImage(snapshot,0,0);ensureSize(W,H);fctx.drawImage(snapshot,0,0);present();
+    const points=await readPhotoHands(snapshot,id);if(!inMode(id,'photo'))return;photo.hands=points;
+    if(!points.length){setGuide('No hand found — try a clearer photo');el.trackingStatus.textContent='No hand in photo';return;}
+    await detectPhoto(id,++photoJob);
+  }catch(e){if(inMode(id,'photo'))flash('error','Could not process the photo: '+(e.message||e));}
+}
+function renderPhoto() {
+  if (state.mode !== 'photo' || !state.hasFrame || !photoCanvas.width) return;
+  const W = photoCanvas.width, H = photoCanvas.height, now = performance.now();
+  fctx.setTransform(1, 0, 0, 1, 0, 0); fctx.globalAlpha = 1; fctx.drawImage(photoCanvas, 0, 0);
+  const drawn = photo.hands.length ? drawNails(photo.hands, now, W, H) : 0;
 
-  inferenceCanvas.width = width;
-  inferenceCanvas.height = height;
-  inferenceCtx.setTransform(1, 0, 0, 1, 0, 0);
-  inferenceCtx.clearRect(0, 0, width, height);
-  inferenceCtx.drawImage(image, 0, 0, width, height);
-
-  const landmarkSnapshot = cloneLandmarks(landmarks);
-  const settings = getSettings();
-  const started = performance.now();
-
-  runAiSegmentation(inferenceCanvas, landmarkSnapshot, settings.confidence, settings.threshold)
-    .then(components => {
-      aiComponents = components;
-      const elapsed = performance.now() - started;
-      nailCount.textContent = `${components.length} nail${components.length === 1 ? '' : 's'} masked`;
-      inferenceTime.textContent = `AI: ${Math.round(elapsed)} ms`;
-
-      if (components.length > 0) {
-        setAiState('ready', 'AI nail mask active', `${components.length} nail region${components.length === 1 ? '' : 's'} matched to your fingers.`);
-      } else {
-        setAiState('warning', 'No nail mask found', 'Move the hand closer, use front lighting, or lower Detection Confidence slightly.');
-      }
-    })
-    .catch(error => {
-      console.error('AI inference error:', error);
-      lastModelError = error.message || String(error);
-      setAiState('error', 'AI inference error', 'Refresh the page if the model stops responding.');
-    })
-    .finally(() => {
-      aiBusy = false;
-    });
+  if (photo.hands.length && el.showDebug?.value === 'yes') photo.hands.forEach(h => drawDebug(h, W, H));
+  el.nailCount.textContent = `${drawn} detected nail${drawn === 1 ? '' : 's'}`;
+  setGuide(drawn ? `${drawn} nail${drawn === 1 ? '' : 's'} found — try shades, then Save` : (aiReady ? 'No nails detected — lower Detection Confidence in AI mask tuning' : 'AI model unavailable'));
+  present();
 }
 
-async function runAiSegmentation(sourceCanvas, landmarks, confidence, threshold) {
-  if (!ortSession) return [];
-
-  const { tensor, geometry } = preprocessForModel(sourceCanvas);
-  const feeds = {};
-  feeds[ortSession.inputNames[0]] = tensor;
-  const outputMap = await ortSession.run(feeds);
-  const outputs = Object.values(outputMap);
-  const prediction = outputs.find(t => t.dims.length === 3);
-  const prototypes = outputs.find(t => t.dims.length === 4);
-
-  if (!prediction || !prototypes) {
-    throw new Error('Unexpected nail model outputs.');
-  }
-
-  const detections = decodeDetections(prediction, confidence);
-  const kept = nonMaximumSuppression(detections, NMS_THRESHOLD, MAX_DETECTIONS);
-  const components = [];
-  const usedFingers = new Set();
-
-  for (const detection of kept) {
-    const component = buildMaskComponent(detection, prototypes, geometry, sourceCanvas.width, sourceCanvas.height, threshold);
-    if (!component) continue;
-
-    const assignment = assignComponentToFinger(component, landmarks, sourceCanvas.width, sourceCanvas.height, usedFingers);
-    if (!assignment) continue;
-
-    component.fingerIndex = assignment.fingerIndex;
-    component.anchorTip = assignment.tip;
-    component.anchorDip = assignment.dip;
-    usedFingers.add(assignment.fingerIndex);
-    components.push(component);
-  }
-
-  return components;
+/* ------------------------------------------------------------------ capture / save */
+function exportCanvas(maxW = 0) {
+  const W = frameCanvas.width, H = frameCanvas.height, k = maxW ? Math.min(1, maxW / W) : 1;
+  const c = mk(Math.round(W * k), Math.round(H * k)), x = c.getContext('2d');
+  if (state.mirror) { x.translate(c.width, 0); x.scale(-1, 1); }
+  x.drawImage(frameCanvas, 0, 0, c.width, c.height); return c;
 }
-
-function preprocessForModel(sourceCanvas) {
-  const width = sourceCanvas.width;
-  const height = sourceCanvas.height;
-  const scale = Math.min(MODEL_SIZE / width, MODEL_SIZE / height);
-  const nw = Math.round(width * scale);
-  const nh = Math.round(height * scale);
-  const left = Math.floor((MODEL_SIZE - nw) / 2);
-  const top = Math.floor((MODEL_SIZE - nh) / 2);
-
-  modelMaskCtx.setTransform(1, 0, 0, 1, 0, 0);
-  modelMaskCtx.clearRect(0, 0, MODEL_SIZE, MODEL_SIZE);
-
-  const prepCanvas = modelMaskCanvas;
-  const prepCtx = modelMaskCtx;
-  prepCtx.fillStyle = 'rgb(114,114,114)';
-  prepCtx.fillRect(0, 0, MODEL_SIZE, MODEL_SIZE);
-  prepCtx.drawImage(sourceCanvas, 0, 0, width, height, left, top, nw, nh);
-
-  const rgba = prepCtx.getImageData(0, 0, MODEL_SIZE, MODEL_SIZE).data;
-  const plane = MODEL_SIZE * MODEL_SIZE;
-  const input = new Float32Array(plane * 3);
-
-  for (let p = 0, i = 0; p < plane; p++, i += 4) {
-    input[p] = rgba[i] / 255;
-    input[plane + p] = rgba[i + 1] / 255;
-    input[plane * 2 + p] = rgba[i + 2] / 255;
-  }
-
-  return {
-    tensor: new ort.Tensor('float32', input, [1, 3, MODEL_SIZE, MODEL_SIZE]),
-    geometry: { left, top, nw, nh, width, height }
-  };
+function capture() {
+  if(guest)return;
+  if (!state.hasFrame) { flash('info', 'Start the camera or upload a photo first.'); return; }
+  latestImage = exportCanvas().toDataURL('image/png');
+  el.capturedImage.src = latestImage; el.capturedWrap.classList.remove('hidden');
+  el.downloadBtn.href = latestImage;
+  el.downloadBtn.download = `nail-tryon-${new Date().toISOString().slice(0, 10)}.png`;
 }
-
-function decodeDetections(prediction, confidence) {
-  const dims = prediction.dims;
-  const data = prediction.data;
-  let channelFirst = false;
-  let anchors;
-  let channels;
-
-  if (dims[1] === 37) {
-    channelFirst = true;
-    channels = dims[1];
-    anchors = dims[2];
-  } else if (dims[2] === 37) {
-    channels = dims[2];
-    anchors = dims[1];
-  } else {
-    throw new Error(`Unexpected prediction shape: ${dims.join('×')}`);
-  }
-
-  if (channels !== 37) {
-    throw new Error('This page expects the supplied one-class YOLOv8 nail segmentation model.');
-  }
-
-  const candidates = [];
-  const read = (anchor, channel) => channelFirst
-    ? data[channel * anchors + anchor]
-    : data[anchor * channels + channel];
-
-  for (let anchor = 0; anchor < anchors; anchor++) {
-    const score = read(anchor, 4);
-    if (!Number.isFinite(score) || score < confidence) continue;
-
-    const cx = read(anchor, 0);
-    const cy = read(anchor, 1);
-    const w = read(anchor, 2);
-    const h = read(anchor, 3);
-    if (![cx, cy, w, h].every(Number.isFinite) || w <= 1 || h <= 1) continue;
-
-    const coeffs = new Float32Array(32);
-    for (let c = 0; c < 32; c++) coeffs[c] = read(anchor, 5 + c);
-
-    candidates.push({
-      score,
-      x1: cx - w / 2,
-      y1: cy - h / 2,
-      x2: cx + w / 2,
-      y2: cy + h / 2,
-      coeffs
-    });
-  }
-
-  candidates.sort((a, b) => b.score - a.score);
-  return candidates.slice(0, 300);
+async function share() {
+  if(guest)return;
+  try {
+    if(!latestImage)return;
+    const blob = await (await fetch(latestImage)).blob(), file = new File([blob], 'nail-tryon.png', { type: 'image/png' });
+    if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: el.designName.value || 'My nail design' });
+  } catch (e) { if (e.name !== 'AbortError') console.warn(e); }
 }
-
-function nonMaximumSuppression(candidates, threshold, maximum) {
-  const kept = [];
-  for (const candidate of candidates) {
-    if (kept.some(existing => boxIou(candidate, existing) > threshold)) continue;
-    kept.push(candidate);
-    if (kept.length >= maximum) break;
-  }
-  return kept;
-}
-
-function boxIou(a, b) {
-  const x1 = Math.max(a.x1, b.x1);
-  const y1 = Math.max(a.y1, b.y1);
-  const x2 = Math.min(a.x2, b.x2);
-  const y2 = Math.min(a.y2, b.y2);
-  const iw = Math.max(0, x2 - x1);
-  const ih = Math.max(0, y2 - y1);
-  const intersection = iw * ih;
-  const areaA = Math.max(0, a.x2 - a.x1) * Math.max(0, a.y2 - a.y1);
-  const areaB = Math.max(0, b.x2 - b.x1) * Math.max(0, b.y2 - b.y1);
-  return intersection / Math.max(areaA + areaB - intersection, 1e-8);
-}
-
-function buildMaskComponent(detection, prototypes, geometry, frameWidth, frameHeight, threshold) {
-  const dims = prototypes.dims;
-  const data = prototypes.data;
-  let channels;
-  let protoH;
-  let protoW;
-  let channelFirst = true;
-
-  if (dims[1] === 32) {
-    channels = dims[1];
-    protoH = dims[2];
-    protoW = dims[3];
-  } else if (dims[3] === 32) {
-    channels = dims[3];
-    protoH = dims[1];
-    protoW = dims[2];
-    channelFirst = false;
-  } else {
-    throw new Error(`Unexpected prototype shape: ${dims.join('×')}`);
-  }
-
-  if (channels !== 32) return null;
-
-  const protoPixels = protoW * protoH;
-  smallMaskCanvas.width = protoW;
-  smallMaskCanvas.height = protoH;
-  const imageData = smallMaskCtx.createImageData(protoW, protoH);
-  const rgba = imageData.data;
-  let nonZero = 0;
-
-  for (let p = 0; p < protoPixels; p++) {
-    let logit = 0;
-    for (let c = 0; c < 32; c++) {
-      const protoValue = channelFirst
-        ? data[c * protoPixels + p]
-        : data[p * 32 + c];
-      logit += detection.coeffs[c] * protoValue;
-    }
-    const probability = 1 / (1 + Math.exp(-Math.max(-40, Math.min(40, logit))));
-    const alpha = probability >= threshold ? 255 : 0;
-    if (alpha) nonZero++;
-    const i = p * 4;
-    rgba[i] = 255;
-    rgba[i + 1] = 255;
-    rgba[i + 2] = 255;
-    rgba[i + 3] = alpha;
-  }
-
-  if (nonZero < 8) return null;
-  smallMaskCtx.putImageData(imageData, 0, 0);
-
-  modelMaskCtx.setTransform(1, 0, 0, 1, 0, 0);
-  modelMaskCtx.clearRect(0, 0, MODEL_SIZE, MODEL_SIZE);
-  modelMaskCtx.imageSmoothingEnabled = true;
-  modelMaskCtx.drawImage(smallMaskCanvas, 0, 0, protoW, protoH, 0, 0, MODEL_SIZE, MODEL_SIZE);
-
-  const x1 = clamp(Math.floor(detection.x1), 0, MODEL_SIZE);
-  const y1 = clamp(Math.floor(detection.y1), 0, MODEL_SIZE);
-  const x2 = clamp(Math.ceil(detection.x2), 0, MODEL_SIZE);
-  const y2 = clamp(Math.ceil(detection.y2), 0, MODEL_SIZE);
-  if (x2 <= x1 || y2 <= y1) return null;
-
-  modelMaskCtx.clearRect(0, 0, MODEL_SIZE, y1);
-  modelMaskCtx.clearRect(0, y2, MODEL_SIZE, MODEL_SIZE - y2);
-  modelMaskCtx.clearRect(0, y1, x1, y2 - y1);
-  modelMaskCtx.clearRect(x2, y1, MODEL_SIZE - x2, y2 - y1);
-
-  originalMaskCtx.setTransform(1, 0, 0, 1, 0, 0);
-  originalMaskCtx.clearRect(0, 0, frameWidth, frameHeight);
-  originalMaskCtx.drawImage(
-    modelMaskCanvas,
-    geometry.left,
-    geometry.top,
-    geometry.nw,
-    geometry.nh,
-    0,
-    0,
-    frameWidth,
-    frameHeight
-  );
-
-  const ox1 = clamp(Math.floor(((detection.x1 - geometry.left) / geometry.nw) * frameWidth) - 3, 0, frameWidth - 1);
-  const oy1 = clamp(Math.floor(((detection.y1 - geometry.top) / geometry.nh) * frameHeight) - 3, 0, frameHeight - 1);
-  const ox2 = clamp(Math.ceil(((detection.x2 - geometry.left) / geometry.nw) * frameWidth) + 3, ox1 + 1, frameWidth);
-  const oy2 = clamp(Math.ceil(((detection.y2 - geometry.top) / geometry.nh) * frameHeight) + 3, oy1 + 1, frameHeight);
-
-  const cropWidth = Math.max(1, ox2 - ox1);
-  const cropHeight = Math.max(1, oy2 - oy1);
-  const crop = document.createElement('canvas');
-  crop.width = cropWidth;
-  crop.height = cropHeight;
-  const cropCtx = crop.getContext('2d');
-  cropCtx.drawImage(originalMaskCanvas, ox1, oy1, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
-
-  return {
-    canvas: crop,
-    x: ox1,
-    y: oy1,
-    width: cropWidth,
-    height: cropHeight,
-    centerX: (ox1 + ox2) / 2,
-    centerY: (oy1 + oy2) / 2,
-    score: detection.score,
-    fingerIndex: -1,
-    anchorTip: null,
-    anchorDip: null
-  };
-}
-
-function assignComponentToFinger(component, landmarks, width, height, usedFingers) {
-  let best = null;
-
-  fingers.forEach((finger, fingerIndex) => {
-    if (usedFingers.has(fingerIndex)) return;
-
-    const tip = landmarkToPoint(landmarks[finger.tip], width, height);
-    const dip = landmarkToPoint(landmarks[finger.dip], width, height);
-    const upperLength = distance(tip, dip);
-    const componentDistance = Math.hypot(component.centerX - tip.x, component.centerY - tip.y);
-    const maxDistance = Math.max(26, upperLength * (finger.name === 'thumb' ? 1.65 : 1.45));
-
-    if (componentDistance > maxDistance) return;
-
-    const normalized = componentDistance / Math.max(upperLength, 1);
-    if (!best || normalized < best.normalized) {
-      best = { fingerIndex, tip, dip, normalized };
-    }
-  });
-
-  return best;
-}
-
-function cloneLandmarks(landmarks) {
-  return landmarks.map(point => ({ x: point.x, y: point.y, z: point.z || 0 }));
-}
-
-function landmarkToPoint(landmark, width, height) {
-  return { x: landmark.x * width, y: landmark.y * height };
-}
-
-function drawLandmarkFallback(landmarks, settings) {
-  fingers.forEach((finger, index) => {
-    const tip = landmarkToPoint(landmarks[finger.tip], currentFrameWidth, currentFrameHeight);
-    const dip = landmarkToPoint(landmarks[finger.dip], currentFrameWidth, currentFrameHeight);
-    const pip = landmarkToPoint(landmarks[finger.pip], currentFrameWidth, currentFrameHeight);
-    const dx = tip.x - dip.x;
-    const dy = tip.y - dip.y;
-    const upperLength = Math.hypot(dx, dy);
-    if (upperLength < 5) return;
-
-    const unitX = dx / upperLength;
-    const unitY = dy / upperLength;
-    const jointLength = distance(dip, pip);
-    let nailWidth = jointLength * 0.55 * settings.size * finger.widthBoost;
-    let nailHeight = upperLength * 0.95 * settings.size * finger.heightBoost;
-
-    if (finger.name === 'thumb') {
-      nailWidth *= 1.15;
-      nailHeight *= 0.9;
-    }
-
-    const depthAdjust = settings.depth * 0.004 * upperLength;
-    const targetX = tip.x - unitX * upperLength * finger.shift - unitX * depthAdjust;
-    const targetY = tip.y - unitY * upperLength * finger.shift - unitY * depthAdjust + settings.verticalOffset;
-    const targetAngle = Math.atan2(dy, dx) - Math.PI / 2;
-    const smooth = smoothNails[index];
-
-    if (!smooth.ready) {
-      Object.assign(smooth, { x: targetX, y: targetY, w: nailWidth, h: nailHeight, angle: targetAngle, ready: true });
-    } else {
-      smooth.x = lerp(smooth.x, targetX, 0.45);
-      smooth.y = lerp(smooth.y, targetY, 0.45);
-      smooth.w = lerp(smooth.w, nailWidth, 0.35);
-      smooth.h = lerp(smooth.h, nailHeight, 0.35);
-      smooth.angle = lerpAngle(smooth.angle, targetAngle, 0.25);
-    }
-
-    drawFallbackNail(smooth.x, smooth.y, smooth.w, smooth.h, smooth.angle, finger.name, settings);
-  });
-}
-
-function drawFallbackNail(x, y, w, h, angle, fingerName, settings) {
-  frameCtx.save();
-  frameCtx.translate(x, y);
-  frameCtx.rotate(angle);
-  if (fingerName === 'thumb') frameCtx.rotate(-0.25);
-
-  const gradient = frameCtx.createLinearGradient(0, -h / 2, 0, h / 2);
-  gradient.addColorStop(0, lightenColor(settings.color, settings.finish === 'matte' ? 15 : 42));
-  gradient.addColorStop(0.48, settings.color);
-  gradient.addColorStop(1, darkenColor(settings.color, settings.finish === 'matte' ? 12 : 28));
-  frameCtx.globalAlpha = settings.strength;
-  frameCtx.fillStyle = gradient;
-  createFallbackNailPath(frameCtx, 0, 0, w, h, settings.shape);
-  frameCtx.fill();
-  frameCtx.globalAlpha = 1;
-  frameCtx.restore();
-}
-
-function createFallbackNailPath(context, x, y, w, h, shape) {
-  context.beginPath();
-  if (shape === 'square') {
-    const r = w * 0.12;
-    context.moveTo(x - w / 2 + r, y - h / 2);
-    context.lineTo(x + w / 2 - r, y - h / 2);
-    context.quadraticCurveTo(x + w / 2, y - h / 2, x + w / 2, y - h / 2 + r);
-    context.lineTo(x + w / 2, y + h / 2 - r);
-    context.quadraticCurveTo(x + w / 2, y + h / 2, x + w / 2 - r, y + h / 2);
-    context.lineTo(x - w / 2 + r, y + h / 2);
-    context.quadraticCurveTo(x - w / 2, y + h / 2, x - w / 2, y + h / 2 - r);
-    context.lineTo(x - w / 2, y - h / 2 + r);
-    context.quadraticCurveTo(x - w / 2, y - h / 2, x - w / 2 + r, y - h / 2);
-    context.closePath();
-    return;
-  }
-
-  if (shape === 'coffin') {
-    context.moveTo(x - w * 0.32, y - h / 2);
-    context.lineTo(x + w * 0.32, y - h / 2);
-    context.lineTo(x + w * 0.50, y + h / 2);
-    context.lineTo(x - w * 0.50, y + h / 2);
-    context.closePath();
-    return;
-  }
-
-  if (shape === 'stiletto') {
-    context.moveTo(x, y - h / 2);
-    context.lineTo(x + w * 0.48, y + h / 2);
-    context.lineTo(x - w * 0.48, y + h / 2);
-    context.closePath();
-    return;
-  }
-
-  if (shape === 'round') {
-    context.ellipse(x, y, w / 2, h / 2, 0, 0, Math.PI * 2);
-    return;
-  }
-
-  context.moveTo(x, y - h / 2);
-  context.bezierCurveTo(x + w * 0.46, y - h * 0.30, x + w * 0.42, y + h * 0.28, x + w * 0.25, y + h * 0.45);
-  context.bezierCurveTo(x + w * 0.10, y + h * 0.55, x - w * 0.10, y + h * 0.55, x - w * 0.25, y + h * 0.45);
-  context.bezierCurveTo(x - w * 0.42, y + h * 0.28, x - w * 0.46, y - h * 0.30, x, y - h / 2);
-  context.closePath();
-}
-
-function drawDebugLandmarksOnFrame(landmarks) {
-  frameCtx.save();
-  frameCtx.fillStyle = '#00f59b';
-  for (const finger of fingers) {
-    for (const index of [finger.tip, finger.dip, finger.pip]) {
-      const point = landmarkToPoint(landmarks[index], currentFrameWidth, currentFrameHeight);
-      frameCtx.beginPath();
-      frameCtx.arc(point.x, point.y, 4, 0, Math.PI * 2);
-      frameCtx.fill();
-    }
-  }
-  frameCtx.restore();
-}
-
-function capturePreview() {
-  if (!latestImage) {
-    alert('Start the camera first.');
-    return;
-  }
-  capturedImage.src = latestImage;
-  capturedImage.classList.remove('hidden');
-}
-
 async function saveDesign() {
-  const settings = getSettings();
+  if(guest)return;
+  const key=designKey();
   const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
   const form = new FormData();
   form.append('csrf_token', csrf);
-  form.append('design_name', designNameInput.value.trim() || 'Saved AR Design');
-  form.append('nail_color', settings.color);
-  form.append('nail_shape', settings.shape);
-  form.append('nail_finish', settings.finish);
-  form.append('nail_size', String(settings.size));
-  form.append('vertical_offset', String(settings.verticalOffset));
-  form.append('depth_value', String(settings.depth));
-  if (latestImage) form.append('preview_image', latestImage);
-
+  form.append('design_name', el.designName.value.trim() || 'Saved AR Design');
+  form.append('nail_color', state.base.color);
+  form.append('nail_finish', state.base.finish);
+  form.append('nail_shape', el.nailShape.value);
+  form.append('nail_size', el.nailSize.value);
+  form.append('vertical_offset', el.verticalOffset.value);
+  form.append('depth_value', '0');
+  form.append('design_json', JSON.stringify(serializeDesign()));
+  if (state.hasFrame) form.append('preview_image', exportCanvas(960).toDataURL('image/png'));
+  el.saveBtn.disabled = true;
   try {
-    const response = await fetch('backend/save-design.php', {
-      method: 'POST',
-      body: form,
-      headers: { Accept: 'application/json' }
-    });
-    const result = await response.json();
-    arMessage.className = `alert ${result.status}`;
-    arMessage.textContent = result.message;
-    if (result.status === 'success') {
-      localStorage.setItem('savedNailTryOnDesign', JSON.stringify(settings));
-    }
-  } catch (error) {
-    arMessage.className = 'alert error';
-    arMessage.textContent = 'Design could not be saved.';
+    const res = await fetch('backend/save-design.php', { method: 'POST', body: form, headers: { Accept: 'application/json' } });
+    const result = await res.json();
+    flash(result.status === 'success' ? 'success' : 'error', result.message || 'Done.');
+    const id = result.design_id ?? result.data?.design_id;
+    if (result.status === 'success' && id) { savedDesignId=id;savedKey=key;refreshBookLink(); }
+  } catch (_) { flash('error', 'Design could not be saved.'); }
+  finally { el.saveBtn.disabled = false; }
+}
+function resetAll() {
+  state.base = defaultBase(); state.overrides = [null, null, null, null, null]; state.opacity = .92; state.target = 'all';
+  el.detectionConfidence.value = 20; el.maskThreshold.value = 42; el.coverageBoost.value = 1; el.edgeSoftness.value = 1.2;
+  syncAi(); designChanged();
+}
+
+/* ------------------------------------------------------------------ wiring */
+function wire() {
+  el.startBtn.addEventListener('click', startCamera);
+  el.flipBtn.addEventListener('click', flipCamera);
+  el.captureBtn.addEventListener('click', capture);
+  el.shareBtn.addEventListener('click', share);
+  el.saveBtn.addEventListener('click', saveDesign);
+  el.resetBtn.addEventListener('click', resetAll);
+  for(const input of [el.designName,el.nailShape,el.nailSize,el.verticalOffset])input.addEventListener('input',refreshBookLink);
+  el.photoBtn.addEventListener('click', () => el.photoInput.click());
+  el.photoInput.addEventListener('change', () => { const f = el.photoInput.files[0]; el.photoInput.value = ''; loadPhoto(f); });
+
+  el.nailColor.addEventListener('input', () => setStyle({ color: el.nailColor.value }));
+  el.nailColor2.addEventListener('input', () => setStyle({ color2: el.nailColor2.value }));
+  el.nailFinish.addEventListener('change', () => setStyle({ finish: el.nailFinish.value }));
+  el.nailArt.addEventListener('change', () => setStyle({ art: el.nailArt.value }));
+  el.polishStrength.addEventListener('input', () => { state.opacity = Number(el.polishStrength.value) / 100; designChanged(); });
+  for (const id of ['detectionConfidence', 'maskThreshold', 'coverageBoost', 'edgeSoftness', 'showMask']) { el[id].addEventListener('input', syncAi); el[id].addEventListener('change', syncAi); }
+  for (const id of ['nailShape', 'nailSize', 'verticalOffset', 'useFallback', 'showDebug']) el[id].addEventListener('input', requestRender);
+  el.compareToggle.addEventListener('change', () => { state.compare = el.compareToggle.checked; designChanged(); });
+  el.compareSlider.addEventListener('input', () => { state.split = Number(el.compareSlider.value); requestRender(); });
+
+  window.addEventListener('pagehide', stopCamera);
+  window.addEventListener('pageshow', e => { if (e.persisted) { stopCamera(); state.hasFrame = false; emptyEl.classList.remove('hidden'); } });
+  if (navigator.canShare) el.shareBtn.classList.remove('hidden');
+}
+
+const trialKey='omg.guest-polish.v1';
+const picks=SHADES.filter(s=>['Rose Quartz','Classic Cherry','Mocha Silk','Sage','Lilac','Ink'].includes(s.name));
+function initGuest(){
+  function paint(){
+    for(const b of el.shadeGrid.children)b.setAttribute('aria-pressed',String(b.dataset.color===state.base.color));
+    el.shadeName.textContent=picks.find(s=>s.color===state.base.color)?.name || '';
+    requestRender();
   }
+  for(const s of picks){
+    const b=document.createElement('button');b.type='button';b.className='trial-swatch';b.dataset.color=s.color;
+    b.style.setProperty('--shade',s.color);b.textContent=s.name;
+    b.onclick=()=>{state.base.color=s.color;paint();};el.shadeGrid.appendChild(b);
+  }
+  el.nailFinish.onchange=()=>{state.base.finish=el.nailFinish.value;paint();};
+  el.startBtn.onclick=startCamera;el.flipBtn.onclick=flipCamera;
+  el.photoBtn.onclick=()=>el.photoInput.click();
+  el.photoInput.onchange=()=>{const f=el.photoInput.files[0];el.photoInput.value='';loadPhoto(f);};
+  document.querySelectorAll('[data-trial-continue]').forEach(a=>a.addEventListener('click',()=>{
+    try{sessionStorage.setItem(trialKey,JSON.stringify({color:state.base.color,finish:state.base.finish}));}catch(_){}
+  }));
+  window.addEventListener('pagehide',()=>{stopCamera();state.mode='idle';state.hasFrame=false;canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);emptyEl.classList.remove('hidden');});
+  paint();loadAiModel();
 }
-
-function clamp(value, min, max) {
-  return Math.max(min, Math.min(max, value));
+function init() {
+  setupRuntimeStatus();
+  if(guest){initGuest();return;}
+  buildShadeUI(); wire();
+  const node = $('initialDesign');
+  if (node) {
+    try {
+      const d = JSON.parse(node.textContent);
+      el.designName.value = d.design_name || el.designName.value;
+      if (d.design_json) { try { applyDesign(JSON.parse(d.design_json)); } catch (_) { applyDesign({ base: { color: d.nail_color, finish: d.nail_finish } }); } }
+      else applyDesign({ base: { color: d.nail_color, finish: d.nail_finish } });
+      if (['almond', 'round', 'square', 'coffin', 'stiletto'].includes(d.nail_shape)) el.nailShape.value = d.nail_shape;
+      if (d.nail_size) el.nailSize.value = clamp(Number(d.nail_size) || 1, .65, 1.7);
+      el.verticalOffset.value = clamp(Number(d.vertical_offset) || 0, -60, 60);
+    } catch (e) { console.warn('Could not load saved design', e); }
+  }
+  if(!node){try{
+    const pick=JSON.parse(sessionStorage.getItem(trialKey));
+    if(pick && picks.some(s=>s.color===pick.color) && ['glossy','matte'].includes(pick.finish)){
+      state.base.color=pick.color;state.base.finish=pick.finish;
+      flash('info','Your preview shade is ready. Start your camera or choose a photo to continue.');
+    }
+    sessionStorage.removeItem(trialKey);
+  }catch(_){}}
+  syncAi();
+  loadAiModel();
 }
-
-function distance(a, b) {
-  return Math.hypot(a.x - b.x, a.y - b.y);
-}
-
-function lerp(a, b, t) {
-  return a + (b - a) * t;
-}
-
-function lerpAngle(a, b, t) {
-  return a + normalizeAngle(b - a) * t;
-}
-
-function normalizeAngle(angle) {
-  while (angle > Math.PI) angle -= Math.PI * 2;
-  while (angle < -Math.PI) angle += Math.PI * 2;
-  return angle;
-}
-
-function lightenColor(hex, amount) {
-  const color = parseInt(hex.replace('#', ''), 16);
-  const r = Math.min(255, (color >> 16) + amount);
-  const g = Math.min(255, ((color >> 8) & 255) + amount);
-  const b = Math.min(255, (color & 255) + amount);
-  return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
-}
-
-function darkenColor(hex, amount) {
-  const color = parseInt(hex.replace('#', ''), 16);
-  const r = Math.max(0, (color >> 16) - amount);
-  const g = Math.max(0, ((color >> 8) & 255) - amount);
-  const b = Math.max(0, (color & 255) - amount);
-  return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
-}
-
-window.addEventListener('pagehide', () => {
-  try {
-    camera?.stop?.();
-  } catch (_) {}
-  try {
-    video.srcObject?.getTracks?.().forEach(track => track.stop());
-  } catch (_) {}
-});
+init();
+})();

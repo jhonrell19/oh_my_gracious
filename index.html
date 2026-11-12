@@ -1,1 +1,33 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Oh My Gracious Salon</title><link rel="stylesheet" href="css/style.css"></head><body><nav class="landing-nav"><a class="brand-mark" href="index.html">OH MY GRACIOUS</a><div class="button-row"><a href="login.html">Sign In</a><a class="btn primary" href="login.html#register">Create Account</a></div></nav><main class="landing-hero"><div class="landing-content"><p class="eyebrow" style="color:#f2d6da!important">WEB-BASED SALON EXPERIENCE</p><h1>Plan your next salon visit before you arrive.</h1><p>Book one or multiple salon services, choose a time with remaining capacity, save AR nail designs, manage your profile, and follow appointments from request to completion.</p><div class="button-row"><a class="btn primary" href="login.html">Book an Appointment</a><a class="btn ghost" href="login.html">Try AR Nail Preview</a></div></div></main></body></html>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Oh My Gracious Salon</title><link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/guest-preview.css"></head><body data-ar-guest="yes"><nav class="landing-nav"><a class="brand-mark" href="index.html">OH MY GRACIOUS</a><div class="button-row"><a href="login.html">Sign In</a><a class="btn primary" href="login.html#register">Create Account</a></div></nav><main class="landing-hero"><div class="landing-content"><p class="eyebrow" style="color:#f2d6da!important">WEB-BASED SALON EXPERIENCE</p><h1>Plan your next salon visit before you arrive.</h1><p>Book one or multiple salon services, choose a time with remaining capacity, save AR nail designs, manage your profile, and follow appointments from request to completion.</p><div class="button-row"><a class="btn primary" href="#try-on" id="openTrial">Try nail shades · No account needed</a><a class="btn ghost" href="login.html">Book an Appointment</a></div></div></main>
+<section id="try-on" class="trial" hidden aria-labelledby="trialTitle">
+  <p class="eyebrow">GUEST TRY-ON</p>
+  <h2 tabindex="-1" id="trialTitle">Which shade suits you?</h2>
+  <p>Try six shades in glossy or matte. Start your camera or choose a hand photo. Your image stays on this device.</p>
+  <div class="trial-layout">
+    <div>
+      <div id="arStage" class="ar-stage">
+        <video id="inputVideo" muted playsinline autoplay></video><canvas id="arCanvas"></canvas>
+        <div id="arEmpty" class="trial-empty">Show the back of your hand in good light.</div>
+      </div>
+      <p id="arGuide" aria-live="polite">Spread your fingers slightly.</p>
+      <div class="button-row"><button type="button" class="btn primary" id="startBtn" disabled>Start camera</button>
+        <button type="button" class="btn ghost" id="flipBtn" disabled>Flip camera</button>
+        <button type="button" class="btn secondary" id="photoBtn" disabled>Choose a photo</button></div>
+      <input type="file" id="photoInput" accept="image/*" hidden>
+      <p role="status"><b id="aiStatus">Opening preview…</b> <span id="aiMetrics"></span></p>
+      <div id="modelProgressWrap"><div id="modelProgressBar"></div></div>
+      <span id="aiStatusDot" hidden></span><span id="trackingStatus">Camera off</span> · <span id="nailCount">0 nails</span>
+      <span id="fpsValue" hidden></span><span id="inferenceTime" hidden></span>
+      <div id="arMessage" role="status"></div>
+    </div>
+    <div class="trial-picks">
+      <h3>Choose a shade</h3><div id="shadeGrid" class="trial-swatches" role="group" aria-label="Nail shades"></div>
+      <p>Selected: <strong id="shadeName">Rose Quartz</strong></p>
+      <label for="nailFinish">Finish</label> <select id="nailFinish"><option value="glossy">Glossy</option><option value="matte">Matte</option></select>
+      <h3>Like this look?</h3><p>Create an account to use the full design tools, save your look, and book an appointment.</p>
+      <a class="btn primary" data-trial-continue href="login.html#register">Create an account</a>
+      <a data-trial-continue href="login.html">Already registered? Sign in</a>
+    </div>
+  </div>
+</section>
+<script src="js/guest-preview.js" defer></script></body></html>

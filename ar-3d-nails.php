@@ -1,7 +1,31 @@
 <?php
+require_once __DIR__ . '/backend/db.php';
 require_once __DIR__ . '/backend/authorization.php';
 require_once __DIR__ . '/backend/csrf.php';
 requireCustomer();
+
+/* Optional: reopen a saved design  ->  ar-3d-nails.php?design=ID  */
+$initialDesign = null;
+$designId = isset($_GET['design']) ? (int)$_GET['design'] : 0;
+if ($designId > 0) {
+    $uid = (int)$_SESSION['user_id'];
+    try {
+        $st = $conn->prepare('SELECT id,design_name,nail_color,nail_shape,nail_finish,nail_size,vertical_offset,design_json FROM saved_designs WHERE id=? AND user_id=?');
+        $st->bind_param('ii', $designId, $uid);
+        $st->execute();
+        $initialDesign = $st->get_result()->fetch_assoc() ?: null;
+    } catch (Throwable $e) {
+        // design_json column not migrated yet -> legacy columns only
+        try {
+            $st = $conn->prepare('SELECT id,design_name,nail_color,nail_shape,nail_finish,nail_size,vertical_offset FROM saved_designs WHERE id=? AND user_id=?');
+            $st->bind_param('ii', $designId, $uid);
+            $st->execute();
+            $initialDesign = $st->get_result()->fetch_assoc() ?: null;
+        } catch (Throwable $e2) { $initialDesign = null; }
+    }
+}
+$jsVersion  = @filemtime(__DIR__ . '/js/ar-3d-nails.js') ?: 1;
+$cssVersion = @filemtime(__DIR__ . '/css/ar-tryon.css') ?: 1;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -11,6 +35,7 @@ requireCustomer();
   <meta name="csrf-token" content="<?= h(csrfToken()) ?>">
   <title>AI AR Nail Try-On | Oh My Gracious</title>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/ar-tryon.css?v=<?= (int)$cssVersion ?>">
 </head>
 <body>
 <header class="navbar">
@@ -30,139 +55,188 @@ requireCustomer();
   <div class="page-heading">
     <div>
       <p class="eyebrow">AI NAIL SEGMENTATION + HAND TRACKING</p>
-      <h1>Real-Time AR Nail Try-On</h1>
+      <h1>Virtual Nail Try-On</h1>
       <p>
-        The AI model detects actual nail pixels while hand landmarks keep the mask attached during movement.
-        For best results, use bright front lighting, keep the back of one hand facing the camera, and spread your fingers slightly.
+        Pick a shade, finish and nail art, then see it on your real nails in live video or on an uploaded photo.
+        For best results use bright front lighting, show the back of your hand, and spread your fingers slightly.
       </p>
     </div>
   </div>
 
   <div class="ar-layout">
     <section class="panel ar-stage-panel">
-      <div class="ar-ai-status" id="aiStatusCard">
+      <div class="ar-ai-status" id="aiStatusCard" aria-live="polite">
         <span class="ar-status-dot loading" id="aiStatusDot"></span>
         <div>
           <strong id="aiStatus">Loading AI nail model…</strong>
           <small id="aiMetrics">The model is about 46 MB on first load.</small>
         </div>
       </div>
+      <div class="ar-model-progress" id="modelProgressWrap"><div class="ar-model-progress-bar" id="modelProgressBar"></div></div>
 
-      <div class="ar-model-progress" id="modelProgressWrap">
-        <div class="ar-model-progress-bar" id="modelProgressBar"></div>
-      </div>
-
-      <div class="ar-stage">
+      <div class="ar-stage" id="arStage">
         <video id="inputVideo" autoplay playsinline muted></video>
-        <canvas id="threeCanvas"></canvas>
-        <div class="ar-guide" id="arGuide">Keep nails visible, steady, and well-lit</div>
+        <canvas id="arCanvas"></canvas>
+        <div class="ar-empty" id="arEmpty">
+          <strong>Try shades on your own hands</strong>
+          <span>Start your camera for a live try-on, or upload a photo of your hand.</span>
+        </div>
+        <div class="ar-guide" id="arGuide" aria-live="polite">Keep nails visible, steady, and well-lit</div>
       </div>
 
-      <div class="button-row">
+      <div class="ar-compare hidden" id="compareWrap">
+        <span>Before</span>
+        <input type="range" id="compareSlider" min="5" max="95" value="50" aria-label="Before and after position">
+        <span>After</span>
+      </div>
+
+      <div class="ar-toolbar">
         <button class="btn primary" id="startBtn">Start Camera</button>
-        <button class="btn ghost" id="captureBtn" disabled>Capture Preview</button>
+        <button class="btn ghost" id="flipBtn" disabled>Flip Camera</button>
+        <button class="btn ghost" id="photoBtn" type="button">Upload Photo</button>
+        <input type="file" id="photoInput" accept="image/*" class="hidden">
+        <button class="btn ghost" id="captureBtn" disabled>Capture</button>
       </div>
 
-      <div class="ar-live-stats">
+      <div class="ar-live-stats" role="status">
         <span id="trackingStatus">Camera off</span>
-        <span id="nailCount">0 nails masked</span>
+        <span id="nailCount">0 nails</span>
         <span id="inferenceTime">AI: — ms</span>
+        <span id="fpsValue">— fps</span>
       </div>
 
-      <img id="capturedImage" class="captured-image hidden" alt="Captured AR preview">
+      <div class="ar-capture hidden" id="capturedWrap">
+        <img id="capturedImage" class="captured-image" alt="Captured try-on preview">
+        <div class="button-row">
+          <a class="btn secondary small" id="downloadBtn" download="nail-tryon.png">Download</a>
+          <button class="btn secondary small hidden" id="shareBtn" type="button">Share</button>
+        </div>
+      </div>
     </section>
 
     <aside class="panel controls-panel">
-      <h2>Customize</h2>
+      <h2>Design your nails</h2>
 
       <label for="designName">Design Name</label>
       <input id="designName" value="My AR Nail Design" maxlength="120">
 
-      <label for="nailColor">Nail Color</label>
-      <input type="color" id="nailColor" value="#d98a9b">
+      <div class="ctl-title"><span>Shade library</span><small id="shadeName">&nbsp;</small></div>
+      <div class="chip-scroll" id="shadeFilters" role="group" aria-label="Shade families"></div>
+      <div class="shade-grid" id="shadeGrid"></div>
 
-      <label for="nailFinish">Nail Finish</label>
-      <select id="nailFinish">
-        <option value="natural">Natural Polish</option>
-        <option value="glossy" selected>Glossy</option>
-        <option value="chrome">Chrome</option>
-        <option value="matte">Matte</option>
-        <option value="pearl">Pearl</option>
-      </select>
+      <div class="ctl-title"><span>Apply to</span><small>tap a finger for custom nails</small></div>
+      <div class="finger-targets" id="fingerTargets" role="group" aria-label="Apply to which nails"></div>
 
-      <label for="polishStrength">Polish Strength <span id="strengthValue">82%</span></label>
-      <input type="range" id="polishStrength" min="35" max="100" step="1" value="82">
+      <div class="ctl-title"><span>Color &amp; finish</span></div>
+      <div class="color-row">
+        <input type="color" id="nailColor" value="#d98a9b" aria-label="Custom color">
+        <select id="nailFinish" aria-label="Finish">
+          <option value="natural">Natural (sheer)</option>
+          <option value="glossy" selected>Glossy gel</option>
+          <option value="matte">Matte</option>
+          <option value="chrome">Chrome</option>
+          <option value="pearl">Pearl</option>
+          <option value="cateye">Cat-eye</option>
+          <option value="glitter">Glitter</option>
+          <option value="holo">Holographic</option>
+        </select>
+      </div>
 
-      <div class="control-divider"><span>AI Mask Tuning</span></div>
+      <div class="ctl-title"><span>Nail art</span></div>
+      <div class="two-col">
+        <div>
+          <label for="nailArt">Style</label>
+          <select id="nailArt">
+            <option value="solid">Solid</option>
+            <option value="french">French tip</option>
+            <option value="ombre">Ombré</option>
+          </select>
+        </div>
+        <div id="color2Wrap" class="hidden">
+          <label for="nailColor2">Tip / second color</label>
+          <input type="color" id="nailColor2" value="#ffffff">
+        </div>
+      </div>
 
-      <label for="detectionConfidence">Detection Confidence <span id="confidenceValue">20%</span></label>
-      <input type="range" id="detectionConfidence" min="10" max="60" step="1" value="20">
-      <p class="field-help">Lower this slightly if nails are missed. Very low values may detect skin or objects.</p>
-
-      <label for="maskThreshold">Mask Coverage <span id="thresholdValue">42%</span></label>
-      <input type="range" id="maskThreshold" min="28" max="70" step="1" value="42">
-      <p class="field-help">Lower values cover more edge pixels; higher values make the nail boundary stricter.</p>
-
-      <label for="coverageBoost">Edge Coverage Boost <span id="boostValue">1 px</span></label>
-      <input type="range" id="coverageBoost" min="0" max="4" step="1" value="1">
-
-      <label for="edgeSoftness">Edge Softness <span id="softnessValue">1.2 px</span></label>
-      <input type="range" id="edgeSoftness" min="0" max="3" step="0.2" value="1.2">
-
-      <label for="showMask">Diagnostic View</label>
-      <select id="showMask">
-        <option value="no">Polish Preview</option>
-        <option value="yes">Show AI Mask in Green</option>
-      </select>
+      <label for="polishStrength" style="margin-top:14px">Opacity <span id="strengthValue">92%</span></label>
+      <input type="range" id="polishStrength" min="35" max="100" step="1" value="92">
 
       <details class="ar-advanced-controls">
-        <summary>Landmark fallback controls</summary>
-        <p class="field-help">The AI mask is preferred. These controls are only used if the model has not produced a usable mask yet.</p>
+        <summary>AI mask tuning</summary>
+        <label for="detectionConfidence">Detection Confidence <span id="confidenceValue">20%</span></label>
+        <input type="range" id="detectionConfidence" min="10" max="60" step="1" value="20">
+        <p class="field-help">Lower this slightly if nails are missed. Very low values may detect skin or objects.</p>
 
-        <label for="nailShape">Fallback Nail Shape</label>
-        <select id="nailShape">
-          <option value="almond">Almond</option>
-          <option value="round">Round</option>
-          <option value="square">Square</option>
-          <option value="coffin">Coffin</option>
-          <option value="stiletto">Stiletto</option>
-        </select>
+        <label for="maskThreshold">Mask Coverage <span id="thresholdValue">42%</span></label>
+        <input type="range" id="maskThreshold" min="28" max="70" step="1" value="42">
+        <p class="field-help">Lower values cover more edge pixels; higher values make the boundary stricter.</p>
 
-        <label for="nailSize">Fallback Nail Size</label>
-        <input type="range" id="nailSize" min="0.65" max="1.7" step="0.05" value="1.0">
+        <label for="coverageBoost">Edge Coverage Boost <span id="boostValue">1 px</span></label>
+        <input type="range" id="coverageBoost" min="0" max="4" step="1" value="1">
 
-        <label for="verticalOffset">Fallback Vertical Calibration</label>
-        <input type="range" id="verticalOffset" min="-60" max="60" step="1" value="0">
+        <label for="edgeSoftness">Edge Softness <span id="softnessValue">1.2 px</span></label>
+        <input type="range" id="edgeSoftness" min="0" max="3" step="0.2" value="1.2">
 
-        <label for="nailDepth">Fallback Position / Lift</label>
-        <input type="range" id="nailDepth" min="-25" max="50" step="1" value="0">
-
-        <label class="check-row">
-          <input type="checkbox" id="useFallback">
-          <span>Use landmark fallback when AI has no usable nail mask</span>
-        </label>
-
-        <label for="showDebug">Debug Hand Landmarks</label>
-        <select id="showDebug">
-          <option value="no">Off</option>
-          <option value="yes">On</option>
+        <label for="showMask">Diagnostic View</label>
+        <select id="showMask">
+          <option value="no">Polish preview</option>
+          <option value="yes">Show AI mask in green</option>
         </select>
       </details>
 
-      <button class="btn primary full" id="saveBtn">Save Design to My Account</button>
-      <div id="arMessage" class="alert hidden"></div>
+      <details class="ar-advanced-controls">
+        <summary>Camera, compare &amp; debug</summary>
+        <label for="cameraQuality">Camera quality</label>
+        <select id="cameraQuality">
+          <option value="fast" selected>Fast (640×480)</option>
+          <option value="balanced">Balanced (960×720)</option>
+          <option value="sharp">Sharp (1280×960)</option>
+        </select>
+        <p class="field-help">Applies the next time the camera starts. Higher quality gives sharper nail edges but needs a faster device.</p>
+
+        <label class="check-row"><input type="checkbox" id="compareToggle"><span>Before / after slider</span></label>
+
+        <label for="showDebug" style="margin-top:12px">Show hand landmarks</label>
+        <select id="showDebug"><option value="no">Off</option><option value="yes">On</option></select>
+      </details>
+
+      <details class="ar-advanced-controls">
+        <summary>Landmark fallback</summary>
+        <p class="ar-fallback-note">Only used if the AI model is unavailable or has not found nails yet.</p>
+        <label for="nailShape">Fallback shape</label>
+        <select id="nailShape">
+          <option value="almond">Almond</option><option value="round">Round</option>
+          <option value="square">Square</option><option value="coffin">Coffin</option>
+          <option value="stiletto">Stiletto</option>
+        </select>
+        <label for="nailSize">Fallback size</label>
+        <input type="range" id="nailSize" min="0.65" max="1.7" step="0.05" value="1.0">
+        <label for="verticalOffset">Fallback vertical calibration</label>
+        <input type="range" id="verticalOffset" min="-60" max="60" step="1" value="0">
+        <label class="check-row"><input type="checkbox" id="useFallback"><span>Use fallback when AI has no nail mask</span></label>
+      </details>
+
+      <div class="button-row" style="margin-top:16px">
+        <button class="btn primary" id="saveBtn" style="flex:1">Save Design</button>
+        <button class="btn ghost" id="resetBtn" type="button">Reset</button>
+      </div>
+      <div id="arMessage" class="alert hidden" role="status"></div>
+      <a class="btn secondary full hidden" id="bookLink" href="booking.php">Book this look</a>
 
       <p class="field-help">
-        The AI mask follows the nail pixels detected by the supplied segmentation model. Coverage can still vary with lighting,
-        focus, nail length, polish already on the nail, and camera quality.
+        Results depend on lighting, focus, nail length, polish already on the nail and camera quality.
+        Your camera video is processed on your device and is never uploaded unless you save a preview image.
       </p>
     </aside>
   </div>
 </main>
 
+<?php if ($initialDesign): ?>
+<script type="application/json" id="initialDesign"><?= json_encode($initialDesign, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?></script>
+<?php endif; ?>
+
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.all.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
-<script src="js/ar-3d-nails.js?v=3100"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+<script src="js/ar-3d-nails.js?v=<?= (int)$jsVersion ?>"></script>
 </body>
 </html>
