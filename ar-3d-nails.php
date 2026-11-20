@@ -39,7 +39,7 @@ $cssVersion = @filemtime(__DIR__ . '/css/ar-tryon.css') ?: 1;
 </head>
 <body>
 <header class="navbar">
-  <div class="logo">Oh My Gracious</div>
+  <div class="logo"><img src="assets/oh-my-gracious-logo.jpg" class="salon-logo-image" alt="" loading="eager"><span class="salon-brand-title">Oh My Gracious</span></div>
   <nav>
     <a href="user-dashboard.php">Dashboard</a>
     <a href="booking.php">Book</a>
@@ -238,5 +238,5 @@ $cssVersion = @filemtime(__DIR__ . '/css/ar-tryon.css') ?: 1;
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.all.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
 <script src="js/ar-3d-nails.js?v=<?= (int)$jsVersion ?>"></script>
-</body>
+<script src="js/site-ui.js?v=2" defer></script></body>
 </html>

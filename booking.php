@@ -38,6 +38,7 @@ $designStmt->execute();
 $designs = $designStmt->get_result();
 
 $days = (int)getSetting($conn, 'booking_days_ahead', '90');
+$cancelCutoff = (int)getSetting($conn, 'customer_cancel_cutoff_minutes', '15');
 $prefDesign = (int)($_GET['design_id'] ?? 0);
 $selectedDate = (string)($_GET['date'] ?? date('Y-m-d'));
 
@@ -68,7 +69,7 @@ function servicePriceText(array $service): string
 </head>
 <body>
 <header class="navbar">
-    <div class="logo">Oh My Gracious</div>
+    <div class="logo"><img src="assets/oh-my-gracious-logo.jpg" class="salon-logo-image" alt="" loading="eager"><span class="salon-brand-title">Oh My Gracious</span></div>
     <nav>
         <a href="user-dashboard.php">Dashboard</a>
         <a class="active" href="booking.php">Book</a>
@@ -194,7 +195,7 @@ function servicePriceText(array $service): string
                     <div>
                         <span>Estimated service time</span>
                         <strong id="durationText">0 min</strong>
-                        <small>Informational only; actual service time may vary.</small>
+                        <small>Consecutive hourly salon slots are reserved for the estimated duration. Actual service time may vary.</small>
                     </div>
                     <div>
                         <span id="totalLabel">Estimated total</span>
@@ -221,7 +222,7 @@ function servicePriceText(array $service): string
                         </select>
                     </div>
                 </div>
-                <p class="field-help">Fixed appointment times use salon capacity instead of strict per-service durations. A time becomes unavailable when it is closed by staff or reaches its configured customer limit.</p>
+                <p class="field-help">Long services reserve all consecutive hourly slots needed. Times crossing lunch, closing time, or a full hour cannot be booked. Salon staff can adjust your schedule when needed.</p>
             </section>
 
             <section>
@@ -256,6 +257,7 @@ function servicePriceText(array $service): string
                 </div>
             </section>
 
+            <div class="alert warning"><strong>Cancellation and payment policy:</strong> Customers may cancel until <?= (int)$cancelCutoff ?> minutes before their appointment (owner configurable). Ongoing appointments cannot be cancelled online. Once paid online, customer-initiated cancellations are normally non-refundable, except as required by law. Contact the salon for exceptions.</div>
             <button class="btn primary full" type="submit">Submit Booking Request</button>
         </form>
     <?php endif; ?>
@@ -297,7 +299,7 @@ function updateSummary() {
 
         if (check.checked) {
             total += Number(check.dataset.price) * quantityFor(check);
-            duration += Number(check.dataset.duration);
+            duration += Number(check.dataset.duration) * (check.dataset.pricingType === 'per_nail' ? quantityFor(check) : 1);
             if (check.dataset.pricingType === 'range') hasRange = true;
         }
     });
@@ -318,10 +320,12 @@ async function loadTimes() {
         return;
     }
 
+    const selectedServices = ids.join(',');
     try {
         const response = await fetch(
             'backend/available-times.php?date=' + encodeURIComponent(dateEl.value) +
-            '&service_ids=' + ids.join(',')
+            '&service_ids=' + ids.join(',') +
+            checks.filter(c => c.checked && c.dataset.pricingType === 'per_nail').map(c => '&service_quantities[' + encodeURIComponent(c.value) + ']=' + quantityFor(c)).join('')
         );
         const data = await response.json();
         timeEl.innerHTML = '';
@@ -333,7 +337,7 @@ async function loadTimes() {
 
         timeEl.append(new Option('Select booking time', ''));
         data.times.forEach(slot => {
-            const option = new Option(slot.label, slot.value);
+            const option = new Option(slot.available ? slot.label + ' (ends ' + slot.end_time + ')' : slot.label, slot.value);
             option.disabled = !slot.available;
             timeEl.append(option);
         });
@@ -384,5 +388,5 @@ filterServices();
 updateSummary();
 </script>
 <?php endif; ?>
-</body>
+<script src="js/site-ui.js?v=2" defer></script></body>
 </html>

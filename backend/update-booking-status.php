@@ -5,7 +5,7 @@ require_once __DIR__.'/authorization.php';require_once __DIR__.'/csrf.php';requi
 $id=(int)($_POST['booking_id']??0);$action=(string)($_POST['action']??'');$allowed=['approve','reject','check_in','complete','mark_paid','cancel','no_show'];
 if($id<=0||!in_array($action,$allowed,true))redirectTo('admin-bookings.php?error='.urlencode('Invalid action.'));
 try{
-    $conn->begin_transaction();$s=$conn->prepare('SELECT b.id,b.status,b.payment_status FROM bookings b WHERE b.id=? FOR UPDATE');$s->bind_param('i',$id);$s->execute();$b=$s->get_result()->fetch_assoc();if(!$b){$conn->rollback();redirectTo('admin-bookings.php?error='.urlencode('Booking not found.'));}
+    $conn->begin_transaction();$s=$conn->prepare('SELECT b.id,b.status,b.booking_date,b.booking_time,b.payment_status FROM bookings b WHERE b.id=? FOR UPDATE');$s->bind_param('i',$id);$s->execute();$b=$s->get_result()->fetch_assoc();if(!$b){$conn->rollback();redirectTo('admin-bookings.php?error='.urlencode('Booking not found.'));}
     if ($action === 'mark_paid') {
         $p = $conn->prepare('SELECT gateway FROM payments WHERE booking_id=? FOR UPDATE');
         $p->bind_param('i', $id); $p->execute();
@@ -14,6 +14,19 @@ try{
         }
     }
     $uid=(int)$_SESSION['user_id'];$release=false;
+    if ($action==='no_show' && strtotime($b['booking_date'].' '.$b['booking_time'])>time()) {
+        throw new RuntimeException('No-show cannot be recorded before the appointment starts.');
+    }
+    if (in_array($action,['cancel','reject'],true) && strtotime($b['booking_date'].' '.$b['booking_time'])<=time()) {
+        throw new RuntimeException('Appointments that have started or passed cannot be cancelled or rejected. Use check-in, complete or no-show according to the appointment state.');
+    }
+    if (in_array($action,['cancel','reject'],true)) {
+        $payment=$conn->prepare('SELECT gateway,status FROM payments WHERE booking_id=? FOR UPDATE');
+        $payment->bind_param('i',$id);$payment->execute();$pay=$payment->get_result()->fetch_assoc();
+        if ($pay && ($pay['gateway']!=='manual' || !in_array($pay['status'],['To Pay','Cancelled'],true))) {
+            throw new RuntimeException('Online payment is initiated or confirmed. Review payment with the owner before changing this booking.');
+        }
+    }
     if(in_array($action,['reject','cancel'],true)&&$b['payment_status']==='Paid'){
         $conn->rollback();redirectTo('admin-bookings.php?error='.urlencode('Paid appointments cannot be rejected or cancelled until payment/refund handling is resolved.'));
     }

@@ -39,7 +39,7 @@ function createPaymongoCheckoutLocked(mysqli $conn, int $bookingId, int $userId)
         $s->bind_param('ii', $bookingId, $userId); $s->execute();
         $b = $s->get_result()->fetch_assoc();
         if (!$b || !in_array($b['status'], ['Pending','Approved'], true)
-            || $b['booking_date'] < date('Y-m-d') || !empty($b['amount_is_estimate'])) {
+            || strtotime($b['booking_date'].' '.$b['booking_time'])<=time() || !empty($b['amount_is_estimate'])) {
             throw new RuntimeException('This appointment is not eligible for online payment.');
         }
         $s = $conn->prepare('SELECT * FROM payments WHERE booking_id=? FOR UPDATE');

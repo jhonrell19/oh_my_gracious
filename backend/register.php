@@ -7,7 +7,12 @@ require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/csrf.php';
 verifyCsrf();require_once __DIR__.'/security.php';try{securityThrottle($conn,'register-ip',(string)($_SERVER['REMOTE_ADDR']??''),20);}catch(Throwable $e){jsonResponse('error','Too many registrations. Wait 15 minutes.',[],429);}
 
-$fullName = trim((string)($_POST['full_name'] ?? ''));
+$firstName = trim((string)($_POST['first_name'] ?? ''));
+$lastName = trim((string)($_POST['last_name'] ?? ''));
+$fullName = trim($firstName.' '.$lastName);
+if ($firstName === '' || $lastName === '' || strlen($firstName) > 80 || strlen($lastName) > 80 || strlen($fullName) > 160) {
+    jsonResponse('error','Please enter a valid first name and last name.',[],422);
+}
 $email = strtolower(trim((string)($_POST['email'] ?? '')));
 $phone = normalizePhilippinePhone((string)($_POST['phone_number'] ?? ''));
 $password = (string)($_POST['password'] ?? '');

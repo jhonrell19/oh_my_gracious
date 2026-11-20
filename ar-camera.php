@@ -23,7 +23,7 @@ if ($_SESSION["role"] !== "user") {
 <body>
 
 <header class="navbar">
-  <div class="logo">Real AR Nail Try-On</div>
+  <div class="logo"><img src="assets/oh-my-gracious-logo.jpg" class="salon-logo-image" alt="" loading="eager"><span class="salon-brand-title">Oh My Gracious<small>Real AR Nail Try-On</small></span></div>
   <nav>
     <a href="user-dashboard.php">Dashboard</a>
     <a href="booking.php">Book</a>
@@ -97,5 +97,5 @@ if ($_SESSION["role"] !== "user") {
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
 <script src="js/ar-camera.js"></script>
 
-</body>
+<script src="js/site-ui.js?v=2" defer></script></body>
 </html>

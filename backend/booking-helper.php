@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers.php';
+require_once __DIR__ . '/booking-schedule-rules.php';
 
 function loadServicesByIds(mysqli $conn, array $ids, bool $forUpdate=false): array
 {
@@ -61,7 +62,7 @@ function bookingTotals(array $services, array $quantities = []): array
             : 1;
 
         $amount += (float)$service['price'] * $quantity;
-        $duration += max(0, (int)$service['duration_minutes']);
+        $duration += max(0, (int)$service['duration_minutes']) * $quantity;
 
         if ($pricingType === 'range') {
             $estimated = true;
@@ -136,32 +137,59 @@ function effectiveSlotRows(mysqli $conn, string $date): array
     return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 }
 
-function candidateStartTimes(mysqli $conn, string $date, int $unusedDurationMinutes=0): array
+/** The appointment grid is hourly; gaps (e.g. lunch) are not bookable. */
+function bookingSlotMinutes(mysqli $conn): int
 {
-    $rows=effectiveSlotRows($conn,$date);$out=[];
+    $slots = bookingSlotTemplates($conn, false);
+    $minutes = [];
+    foreach ($slots as $slot) $minutes[] = (int)substr($slot['slot_time'], 0, 2)*60+(int)substr($slot['slot_time'], 3, 2);
+    sort($minutes);
+    $deltas = [];
+    for ($i=1; $i<count($minutes); $i++) if ($minutes[$i]>$minutes[$i-1]) $deltas[]=$minutes[$i]-$minutes[$i-1];
+    return $deltas ? max(15, min(120, min($deltas))) : 60;
+}
+
+/** Every active slot touched by a service must be reserved; never span an inactive gap. */
+function occupiedSlotTimes(mysqli $conn, string $date, string $start, int $durationMinutes): array
+{
+    $active=[];
+    foreach (bookingSlotTemplates($conn, true) as $row) $active[]=$row['slot_time'];
+    return coveredTimesForDuration($active, $start, $durationMinutes, bookingSlotMinutes($conn));
+}
+
+function candidateStartTimes(mysqli $conn, string $date, int $durationMinutes=60): array
+{
+    $rows=effectiveSlotRows($conn,$date);$out=[];$lookup=[];
+    $interval=bookingSlotMinutes($conn);
+    $activeTimes=array_column(bookingSlotTemplates($conn,true),'slot_time');
+    foreach ($rows as $r) $lookup[substr((string)$r['slot_time'],0,5)]=$r;
     foreach($rows as $row){
-        $capacity=max(1,(int)$row['capacity']);
-        $reserved=max(0,(int)$row['reserved_count']);
-        $remaining=max(0,$capacity-$reserved);
-        $isClosed=$row['slot_status']==='closed';
-        $isFull=$remaining<=0;
+        $coverage=coveredTimesForDuration($activeTimes,(string)$row['slot_time'],$durationMinutes,$interval);
         $isPast=$date===date('Y-m-d') && strtotime($date.' '.$row['slot_time'])<=time();
+        $remaining=50;$reason='';
+        if (!$coverage) {$reason='not_enough_time';$remaining=0;}
+        foreach ($coverage as $part){
+            $covered=$lookup[substr($part,0,5)]??null;
+            if (!$covered || $covered['slot_status']==='closed') {$reason='closed';$remaining=0;break;}
+            $left=max(0,(int)$covered['capacity']-(int)$covered['reserved_count']);
+            $remaining=min($remaining,$left);
+            if ($left===0) $reason='full';
+        }
+        if ($isPast) $reason='passed';
         $label=date('g:i A',strtotime((string)$row['slot_time']));
-        if($isPast)$label.=' — Time passed';
-        elseif($isClosed)$label.=' — Closed'.($row['reason']!==''?' ('.$row['reason'].')':'');
-        elseif($isFull)$label.=' — Fully booked';
+        if($reason==='passed')$label.=' — Time passed';
+        elseif($reason==='not_enough_time')$label.=' — Not enough service time';
+        elseif($reason==='closed')$label.=' — Closed during service';
+        elseif($reason==='full')$label.=' — Fully booked during service';
         else $label.=' — '.$remaining.' slot'.($remaining===1?'':'s').' left';
-        $status=$isPast?'passed':($isClosed?'closed':($isFull?'full':'available'));
         $out[]=[
             'value'=>substr((string)$row['slot_time'],0,5),
-            'label'=>$label,
-            'period'=>(string)$row['period'],
-            'capacity'=>$capacity,
-            'reserved'=>$reserved,
-            'remaining'=>$remaining,
-            'status'=>$status,
-            'reason'=>(string)$row['reason'],
-            'available'=>!$isPast&&!$isClosed&&!$isFull,
+            'label'=>$label,'period'=>(string)$row['period'],
+            'capacity'=>(int)$row['capacity'],'reserved'=>(int)$row['reserved_count'],
+            'remaining'=>$remaining,'status'=>$reason?:'available',
+            'reason'=>$reason,'available'=>$reason==='',
+            'reserved_hours'=>count($coverage),
+            'end_time'=>date('g:i A',strtotime($date.' '.$row['slot_time'].' +'.max(1,$durationMinutes).' minutes')),
         ];
     }
     return $out;
@@ -183,17 +211,22 @@ function ensureInventoryRowForUpdate(mysqli $conn,string $date,string $time): ar
     return $row;
 }
 
-function reserveCapacitySlot(mysqli $conn,string $date,string $time,int $bookingId): void
+function reserveCapacitySlot(mysqli $conn,string $date,string $time,int $bookingId,int $durationMinutes=60): void
 {
     $time=normalizeSlotTime($time);
     if($date===date('Y-m-d') && strtotime($date.' '.$time)<=time())throw new RuntimeException('That appointment time has already passed.');
-    $row=ensureInventoryRowForUpdate($conn,$date,$time);
-    if($row['status']==='closed')throw new RuntimeException($row['reason']!==''?'This time is closed: '.$row['reason']:'This time slot is closed.');
-    if((int)$row['reserved_count']>=(int)$row['capacity'])throw new RuntimeException('That time is already fully booked.');
-    $u=$conn->prepare('UPDATE booking_slot_inventory SET reserved_count=reserved_count+1 WHERE slot_date=? AND slot_time=?');
-    $u->bind_param('ss',$date,$time);$u->execute();
-    $s=$conn->prepare('INSERT INTO booking_slots(booking_id,slot_date,slot_time) VALUES (?,?,?)');
-    $s->bind_param('iss',$bookingId,$date,$time);$s->execute();
+    $covered=occupiedSlotTimes($conn,$date,$time,$durationMinutes);
+    if (!$covered) throw new RuntimeException('Not enough continuous appointment time for the selected services. Choose an earlier start.');
+    // Lock in chronological order so concurrent bookings cannot oversell an occupied hour.
+    foreach($covered as $occupiedTime){
+        $row=ensureInventoryRowForUpdate($conn,$date,$occupiedTime);
+        if($row['status']==='closed')throw new RuntimeException('A required hour is closed by the salon.');
+        if((int)$row['reserved_count']>=(int)$row['capacity'])throw new RuntimeException('A required hour is already fully booked.');
+        $u=$conn->prepare('UPDATE booking_slot_inventory SET reserved_count=reserved_count+1 WHERE slot_date=? AND slot_time=?');
+        $u->bind_param('ss',$date,$occupiedTime);$u->execute();
+        $s=$conn->prepare('INSERT INTO booking_slots(booking_id,slot_date,slot_time) VALUES (?,?,?)');
+        $s->bind_param('iss',$bookingId,$date,$occupiedTime);$s->execute();
+    }
 }
 
 function releaseBookingCapacity(mysqli $conn,int $bookingId): void
@@ -212,4 +245,17 @@ function slotIsSelectable(mysqli $conn,string $date,string $time): bool
     $needle=substr(normalizeSlotTime($time),0,5);
     foreach(candidateStartTimes($conn,$date) as $slot){if($slot['value']===$needle)return (bool)$slot['available'];}
     return false;
+}
+
+/** The default owner-controlled deadline is 15 minutes before start (Manila time). */
+function customerCancelDeadline(mysqli $conn,array $booking): int
+{
+    $minutes=max(0,min(10080,(int)getSetting($conn,'customer_cancel_cutoff_minutes','15')));
+    $start=strtotime((string)$booking['booking_date'].' '.(string)$booking['booking_time']);
+    return $start-$minutes*60;
+}
+function customerCanCancel(mysqli $conn,array $booking): bool
+{
+    $minutes=max(0,min(10080,(int)getSetting($conn,'customer_cancel_cutoff_minutes','15')));
+    return allowedCustomerCancellation($booking,$minutes,time());
 }

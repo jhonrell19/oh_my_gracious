@@ -9,7 +9,7 @@
 <body class="auth-body">
 <main class="auth-shell">
   <section class="auth-brand-panel">
-    <a href="index.html" class="brand-mark">OH MY GRACIOUS</a>
+    <a href="index.html" class="brand-mark salon-login-brand"><img src="assets/oh-my-gracious-logo.jpg" alt="Oh My Gracious salon logo"><span>Oh My Gracious</span></a>
     <div>
       <p class="eyebrow">SALON EXPERIENCE</p>
       <h1>Book, personalize, and manage your salon visits.</h1>
@@ -20,7 +20,8 @@
 
   <section class="auth-card">
     <div class="auth-card-head">
-      <p class="eyebrow">OH MY GRACIOUS</p>
+      <img src="assets/oh-my-gracious-logo.jpg" class="salon-auth-card-logo" alt="Oh My Gracious salon logo">
+      <p class="eyebrow salon-auth-name">OH MY GRACIOUS</p>
       <h2 id="formTitle">Welcome Back</h2>
       <p id="formSubtitle" class="muted">Sign in to continue</p>
     </div>
@@ -48,7 +49,7 @@
     <div id="registerForm" class="hidden">
       <div class="section-kicker">Customer Registration</div>
       <div class="form-grid two">
-        <div class="field span-2"><label for="registerFullName">Full Name *</label><input id="registerFullName" type="text" autocomplete="name" placeholder="Juan Dela Cruz"></div>
+        <div class="field"><label for="registerFirstName">First Name *</label><input id="registerFirstName" type="text" autocomplete="given-name" maxlength="80" placeholder="Juan" required></div><div class="field"><label for="registerLastName">Last Name *</label><input id="registerLastName" type="text" autocomplete="family-name" maxlength="80" placeholder="Dela Cruz" required></div>
         <div class="field"><label for="registerEmail">Email Address *</label><input id="registerEmail" type="email" autocomplete="email" placeholder="name@example.com"></div>
         <div class="field"><label for="registerPhone">Contact Number *</label><input id="registerPhone" type="tel" autocomplete="tel" placeholder="09XXXXXXXXX"></div>
         <div class="field"><label for="registerPassword">Password *</label><input id="registerPassword" type="password" autocomplete="new-password"></div>
@@ -76,5 +77,5 @@
 </main>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="js/auth.js"></script>
-</body>
+<script src="js/site-ui.js?v=2" defer></script></body>
 </html>

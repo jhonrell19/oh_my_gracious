@@ -150,7 +150,7 @@ try {
         $itemStmt->close();
     }
 
-    reserveCapacitySlot($conn, $date, $time, $bookingId);
+    reserveCapacitySlot($conn, $date, $time, $bookingId, $duration);
 
     $paymentStmt = $conn->prepare(
         "INSERT INTO payments(booking_id,method,status,amount,reference_number,gateway)
