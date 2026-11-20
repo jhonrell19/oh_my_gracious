@@ -38,38 +38,3 @@ label{display:block;font-weight:750;font-size:13px;margin-bottom:6px}input,selec
 
 /* AI nail segmentation upgrade */
 .ar-ai-status{display:flex;align-items:center;gap:12px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px}.ar-ai-status strong{display:block}.ar-ai-status small{display:block;color:var(--muted);margin-top:2px}.ar-status-dot{width:11px;height:11px;border-radius:50%;flex:0 0 11px;background:#aaa;box-shadow:0 0 0 4px rgba(0,0,0,.04)}.ar-status-dot.loading{background:#d89d35}.ar-status-dot.ready{background:#2f8f64}.ar-status-dot.warning{background:#d89d35}.ar-status-dot.error{background:#bd3b4b}.ar-model-progress{height:7px;background:#eadde0;border-radius:999px;overflow:hidden;margin:-4px 2px 14px}.ar-model-progress-bar{height:100%;width:0;background:var(--rose-dark);border-radius:999px;transition:width .18s ease}.ar-live-stats{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}.ar-live-stats span{background:var(--surface-soft);border:1px solid var(--line);padding:6px 10px;border-radius:999px;color:var(--muted);font-size:12px;font-weight:800}.control-divider{display:flex;align-items:center;gap:10px;margin:22px 0 12px;color:var(--rose-dark);font-size:11px;font-weight:900;letter-spacing:.11em;text-transform:uppercase}.control-divider:after{content:"";height:1px;background:var(--line);flex:1}.controls-panel label span{font-weight:700;color:var(--muted);font-size:12px}.ar-advanced-controls{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:18px 0}.ar-advanced-controls summary{cursor:pointer;font-weight:900;color:var(--rose-dark)}.ar-advanced-controls[open] summary{margin-bottom:12px}.check-row{display:flex!important;gap:10px;align-items:flex-start}.check-row input{width:auto!important;margin-top:3px}.ar-stage-panel .button-row{justify-content:center}.ar-model-progress.hidden{display:none}
-
-/* Oh My Gracious identity and accessibility pass */
-.logo{display:flex;align-items:center;gap:12px;font-size:clamp(20px,2.1vw,27px);letter-spacing:-.025em;line-height:1.08;flex:0 0 auto}
-.logo .salon-logo-image{width:64px;height:53px;object-fit:contain;border-radius:12px;background:#b79797}
-.salon-brand-title{display:flex;flex-direction:column;font-weight:900;white-space:nowrap}
-.salon-brand-title small{color:var(--muted);font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin-top:6px}
-.salon-login-brand{display:flex;align-items:center;gap:22px;font-size:clamp(26px,3.8vw,45px);line-height:1.1;text-transform:none;letter-spacing:-.025em}
-.salon-login-brand img{width:136px;max-width:32%;border-radius:18px;box-shadow:0 8px 32px rgba(0,0,0,.1)}
-.salon-auth-name{font-size:clamp(16px,1.6vw,21px)!important;letter-spacing:.09em!important}
-.auth-card input:not([type=checkbox]),.auth-card textarea,.auth-card select{font-size:16px;min-height:46px}
-.auth-card label{font-size:15px}
-.landing-nav .salon-landing-brand{display:flex;align-items:center;gap:12px;font-size:clamp(19px,2vw,30px);letter-spacing:-.02em}
-.salon-landing-brand img{width:66px;height:50px;object-fit:contain;border-radius:12px}
-.landing-identity{display:flex;align-items:center;gap:18px;margin-bottom:22px}
-.landing-identity img{width:134px;max-width:35%;height:auto;max-height:100px;object-fit:contain;border-radius:18px}
-.landing-identity p{font-size:clamp(24px,3vw,42px);font-weight:950;line-height:1.05;letter-spacing:.02em;margin:0;color:#fff}
-.landing-identity span{display:block;font-size:12px;font-weight:850;letter-spacing:.18em;margin-top:8px}
-.landing-hero .landing-content h1{font-size:clamp(43px,7vw,90px);line-height:1.03;margin:0 0 10px}
-.landing-tagline{font-size:clamp(22px,3vw,36px);max-width:680px;font-weight:750;line-height:1.18;margin:0 0 16px}
-.guest-upgrade{margin-top:24px;font-weight:800;font-size:17px;color:#fff}
-.guest-upgrade a{color:#fff;text-decoration:underline;text-underline-offset:4px}
-.salon-signout-dialog{border:1px solid #eadfe1;border-radius:22px;box-shadow:0 24px 90px rgba(25,16,17,.28);max-width:min(460px,92vw);width:100%;padding:0;color:var(--ink)}
-.salon-signout-dialog::backdrop{background:rgba(30,18,24,.63);backdrop-filter:blur(5px)}
-.signout-content{padding:30px;text-align:center}.signout-content h2{font-size:25px;line-height:1.2;margin:12px 0}.signout-content p{color:var(--muted)}
-.signout-content .button-row{justify-content:center;margin-top:22px}.signout-icon{display:inline-grid;place-items:center;width:53px;height:53px;border-radius:50%;background:var(--rose-soft);color:var(--rose-dark);font-size:27px;font-weight:900}
-.signout-error{color:var(--red)!important;font-weight:700}.signout-content form{margin:0}.signout-content button{min-width:130px}
-#availabilityServicesTable tbody tr[hidden]{display:none!important}
-@media(max-width:790px){.navbar{align-items:flex-start;flex-direction:column;padding:13px 4vw}.navbar nav{justify-content:flex-start}.logo .salon-logo-image{width:52px;height:43px}.salon-login-brand img{width:92px}.landing-identity img{width:80px}.landing-identity{gap:12px}}
-
-.salon-auth-card-logo{display:block;width:120px;height:90px;object-fit:contain;border-radius:14px;margin:0 auto 16px;background:#b79797}
-.receipt-salon-brand{display:flex;align-items:center;gap:18px}.receipt-salon-brand img{width:96px;height:76px;object-fit:contain;border-radius:12px}.receipt-salon-brand h1{margin:0}
-@media(max-width:650px){.receipt-salon-brand img{width:70px;height:55px}}
-
-#availabilityTimeTable tbody tr[hidden]{display:none!important}
-#availabilityServiceSearch,#availabilityTimeSearch{max-width:430px;margin:0 0 7px}
