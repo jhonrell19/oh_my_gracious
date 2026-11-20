@@ -113,7 +113,7 @@ $services = $conn->query(
 </head>
 <body>
 <header class="navbar">
-    <div class="logo"><img src="assets/oh-my-gracious-logo.jpg" class="salon-logo-image" alt="" loading="eager"><span class="salon-brand-title">Oh My Gracious<small>Owner Console</small></span></div>
+    <div class="logo"><img src="assets/oh-my-gracious-logo.png" class="salon-logo-image" alt="" loading="eager"><span class="salon-brand-title">Oh My Gracious<small>Owner Console</small></span></div>
     <nav>
         <a href="super-admin-dashboard.php">Dashboard</a>
         <a href="revenue-reports.php">Revenue</a>

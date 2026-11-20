@@ -69,7 +69,7 @@ function servicePriceText(array $service): string
 </head>
 <body>
 <header class="navbar">
-    <div class="logo"><img src="assets/oh-my-gracious-logo.jpg" class="salon-logo-image" alt="" loading="eager"><span class="salon-brand-title">Oh My Gracious</span></div>
+    <div class="logo"><img src="assets/oh-my-gracious-logo.png" class="salon-logo-image" alt="" loading="eager"><span class="salon-brand-title">Oh My Gracious</span></div>
     <nav>
         <a href="user-dashboard.php">Dashboard</a>
         <a class="active" href="booking.php">Book</a>
