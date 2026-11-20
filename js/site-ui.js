@@ -25,3 +25,67 @@
   }catch(e){error.textContent='Sign-out confirmation could not load. Try again or refresh the page.';error.hidden=false;}
  });
 })();
+
+/* OMG-RESPONSIVE-MENU-20261121: shared customer / front desk / owner navigation */
+(() => {
+  'use strict';
+  const breakpoint = '(max-width: 1360px)';
+
+  function installMenus() {
+    document.querySelectorAll('header.navbar').forEach((header, index) => {
+      const nav = Array.from(header.children).find(el => el.tagName === 'NAV');
+      if (!nav || header.querySelector('.salon-menu-toggle')) return;
+
+      if (!nav.id) nav.id = `salon-account-nav-${index + 1}`;
+      if (!nav.hasAttribute('aria-label')) nav.setAttribute('aria-label', 'Account navigation');
+
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'salon-menu-toggle';
+      toggle.setAttribute('aria-controls', nav.id);
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.setAttribute('aria-label', 'Open navigation menu');
+      toggle.innerHTML = `<span class="salon-menu-lines" aria-hidden="true"><span></span><span></span><span></span></span>`;
+
+      header.insertBefore(toggle, nav);
+      header.classList.add('salon-nav-enhanced');
+
+      const close = (returnFocus = false) => {
+        if (!header.classList.contains('salon-nav-open')) return;
+        header.classList.remove('salon-nav-open');
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.setAttribute('aria-label', 'Open navigation menu');
+        if (returnFocus) toggle.focus();
+      };
+      const open = () => {
+        header.classList.add('salon-nav-open');
+        toggle.setAttribute('aria-expanded', 'true');
+        toggle.setAttribute('aria-label', 'Close navigation menu');
+      };
+
+      toggle.addEventListener('click', () => {
+        header.classList.contains('salon-nav-open') ? close() : open();
+      });
+      // Existing links (and their sign-out confirmation) keep their normal behavior.
+      nav.addEventListener('click', event => {
+        if (event.target.closest('a[href]')) close();
+      });
+      document.addEventListener('pointerdown', event => {
+        if (!header.contains(event.target)) close();
+      });
+      document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') close(true);
+      });
+
+      const query = window.matchMedia(breakpoint);
+      const onResize = event => { if (!event.matches) close(); };
+      if (query.addEventListener) query.addEventListener('change', onResize);
+      else if (query.addListener) query.addListener(onResize);
+    });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', installMenus, { once: true });
+  } else {
+    installMenus();
+  }
+})();

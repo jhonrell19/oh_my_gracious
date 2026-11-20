@@ -1962,3 +1962,142 @@ img[src*="oh-my-gracious-logo.png"] {
         width: 100%
     }
 }
+
+/* OMG-RESPONSIVE-MENU-20261121: adaptive navigation for every logged-in salon role */
+.navbar.salon-nav-enhanced > .salon-menu-toggle {
+  display: none;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid #e9d6d9;
+  border-radius: 12px;
+  background: #fff6f7;
+  color: #6b4a4f;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.navbar.salon-nav-enhanced > .salon-menu-toggle:hover {
+  background: #f3dfe2;
+}
+.navbar.salon-nav-enhanced > .salon-menu-toggle:focus-visible {
+  outline: 3px solid #925861;
+  outline-offset: 3px;
+}
+.salon-menu-lines {
+  width: 22px;
+  height: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+.salon-menu-lines > span {
+  display: block;
+  width: 22px;
+  height: 2.5px;
+  background: currentColor;
+  border-radius: 6px;
+  transform-origin: center;
+  transition: transform .18s ease, opacity .18s ease;
+}
+.navbar.salon-nav-open .salon-menu-lines > span:first-child { transform: translateY(7.75px) rotate(45deg); }
+.navbar.salon-nav-open .salon-menu-lines > span:nth-child(2) { opacity: 0; }
+.navbar.salon-nav-open .salon-menu-lines > span:last-child { transform: translateY(-7.75px) rotate(-45deg); }
+
+@media (min-width: 0px) {
+  .navbar.salon-nav-enhanced {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 72px;
+    padding: 10px clamp(12px, 3vw, 28px);
+    gap: 12px;
+    overflow: visible;
+  }
+  .navbar.salon-nav-enhanced > .logo {
+    min-width: 0;
+    max-width: calc(100% - 64px);
+    margin: 0;
+  }
+  .navbar.salon-nav-enhanced .salon-brand-title {
+    min-width: 0;
+    font-size: clamp(17px, 2.5vw, 23px);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .navbar.salon-nav-enhanced > .salon-menu-toggle {
+    display: inline-flex;
+    margin-left: auto;
+  }
+  .navbar.salon-nav-enhanced > nav {
+    display: none !important;
+    position: absolute;
+    top: calc(100% + 2px);
+    right: clamp(12px, 3vw, 28px);
+    left: auto;
+    z-index: 101;
+    width: min(360px, calc(100vw - 24px));
+    max-height: min(680px, calc(100vh - 92px));
+    max-height: min(680px, calc(100dvh - 92px));
+    padding: 12px;
+    margin: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    background: #fff;
+    border: 1px solid #e9d6d9;
+    border-radius: 18px;
+    box-shadow: 0 16px 45px rgba(53, 25, 34, .18);
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 4px;
+  }
+  .navbar.salon-nav-enhanced.salon-nav-open > nav { display: flex !important; }
+  .navbar.salon-nav-enhanced > nav > a {
+    display: flex;
+    width: 100%;
+    min-height: 44px;
+    align-items: center;
+    padding: 11px 14px;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 650;
+    white-space: normal;
+    text-align: left;
+  }
+  .navbar.salon-nav-enhanced > nav > a:focus-visible {
+    outline: 2px solid #925861;
+    outline-offset: -2px;
+  }
+  .navbar.salon-nav-enhanced > nav > a.logout-btn {
+    justify-content: center;
+    margin-top: 5px;
+  }
+}
+@media (max-width: 480px) {
+  .navbar.salon-nav-enhanced > .logo img.salon-logo-image {
+    width: 44px !important;
+    height: 40px !important;
+  }
+  .navbar.salon-nav-enhanced > nav {
+    right: 12px;
+    width: calc(100vw - 24px);
+  }
+  .navbar.salon-nav-enhanced .salon-brand-title {
+    font-size: clamp(16px, 4.5vw, 20px);
+  }
+  .navbar.salon-nav-enhanced .salon-brand-title small {
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .salon-menu-lines > span { transition: none; }
+}
