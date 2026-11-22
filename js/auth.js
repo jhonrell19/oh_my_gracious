@@ -20,10 +20,10 @@ async function loadConfig(){
   }
   initializeGoogle();
 }
-async function loadTechnicians(){try{const r=await fetch('backend/technicians.php');const data=await r.json();if(data.status==='success')data.technicians.forEach(t=>{const o=document.createElement('option');o.value=t.id;o.textContent=t.full_name+(t.specialization?' — '+t.specialization:'');$('registerTechnician').appendChild(o);});}catch(e){console.error(e);}}
+
 
 async function userLogin(){hideMessage();const id=$('loginIdentifier').value.trim(),pw=$('loginPassword').value;if(!id||!pw)return showMessage('Enter your email and password.');const fd=withCsrf(new FormData());fd.append('identifier',id);fd.append('password',pw);try{const d=await jsonPost('backend/user-login.php',fd);if(d.status==='success')location.href=d.redirect;else showMessage(d.message);}catch(e){showMessage(e.message);}}
-async function registerUser(){hideMessage();const first=$('registerFirstName').value.trim(),last=$('registerLastName').value.trim(),email=$('registerEmail').value.trim(),phone=$('registerPhone').value.trim(),pw=$('registerPassword').value,cp=$('registerConfirmPassword').value;if(!first||!last||!email||!phone||!pw||!cp)return showMessage('Complete all required fields.');if(!strongPassword(pw))return showMessage('Password does not meet the security rules.');if(pw!==cp)return showMessage('Passwords do not match.');if(!$('registerConsent').checked)return showMessage('Please confirm the privacy/account terms.');const fd=withCsrf(new FormData());[['first_name',first],['last_name',last],['email',email],['phone_number',phone],['password',pw],['confirm_password',cp],['date_of_birth',$('registerDob').value],['preferred_technician_id',$('registerTechnician').value],['nail_preferences',$('registerNailPreferences').value.trim()],['allergy_notes',$('registerAllergies').value.trim()]].forEach(([k,v])=>fd.append(k,v));try{const d=await jsonPost('backend/register.php',fd);if(d.status==='success')showMessage(d.message,'success',d.verification_url||null);else showMessage(d.message);}catch(e){showMessage(e.message);}}
+async function registerUser(){hideMessage();const first=$('registerFirstName').value.trim(),last=$('registerLastName').value.trim(),email=$('registerEmail').value.trim(),phone=$('registerPhone').value.trim(),pw=$('registerPassword').value,cp=$('registerConfirmPassword').value;if(!first||!last||!email||!phone||!pw||!cp)return showMessage('Complete all required fields.');if(!strongPassword(pw))return showMessage('Password does not meet the security rules.');if(pw!==cp)return showMessage('Passwords do not match.');if(!$('registerConsent').checked)return showMessage('Please confirm the privacy/account terms.');const fd=withCsrf(new FormData());[['first_name',first],['last_name',last],['email',email],['phone_number',phone],['password',pw],['confirm_password',cp],['date_of_birth',$('registerDob').value],['preferred_technician_id',''],['nail_preferences',$('registerNailPreferences').value.trim()],['allergy_notes',$('registerAllergies').value.trim()]].forEach(([k,v])=>fd.append(k,v));try{const d=await jsonPost('backend/register.php',fd);if(d.status==='success')showMessage(d.message,'success',d.verification_url||null);else showMessage(d.message);}catch(e){showMessage(e.message);}}
 
 function initializeGoogle(){
   if(!authConfig.google_enabled)return;
@@ -48,5 +48,5 @@ document.addEventListener('DOMContentLoaded',()=>{
   $('showLoginPassword').addEventListener('change',e=>$('loginPassword').type=e.target.checked?'text':'password');
   const params=new URLSearchParams(location.search);if(params.get('verified')==='1')showMessage('Email verified. You can sign in now.','success');
   if(location.hash==='#register')showRegister();
-  Promise.all([loadConfig(),loadTechnicians()]).catch(()=>showMessage('Some sign-in options could not be loaded.'));
+  loadConfig().catch(()=>showMessage('Some sign-in options could not be loaded.'));
 });
