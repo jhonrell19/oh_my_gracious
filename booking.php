@@ -77,7 +77,7 @@ function servicePriceText(array $service): string
         <a href="saved-designs.php">Saved Designs</a>
         <a href="account.php">My Account</a>
         <a href="logout.php" class="logout-btn">Logout</a>
-    </nav>
+    <?php include __DIR__ . '/includes/notification-bell.php'; ?></nav>
 </header>
 
 <main class="page-wrap narrow">
