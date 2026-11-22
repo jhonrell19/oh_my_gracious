@@ -123,7 +123,7 @@ $services = $conn->query(
         <a href="system-settings.php">Settings</a>
         <a href="audit-logs.php">Activity</a>
         <a href="payment-settings.php">Payments</a><a href="staff-security.php">Security</a><a href="logout.php" class="logout-btn">Logout</a>
-    </nav>
+    <?php include __DIR__ . '/includes/notification-bell.php'; ?></nav>
 </header>
 
 <main class="page-wrap">

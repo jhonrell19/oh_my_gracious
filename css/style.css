@@ -2101,3 +2101,24 @@ img[src*="oh-my-gracious-logo.png"] {
 @media (prefers-reduced-motion: reduce) {
   .salon-menu-lines > span { transition: none; }
 }
+
+
+/* In-app notifications */
+.notification-wrap{position:relative;display:inline-flex;align-items:center;margin-left:6px}
+.notification-trigger{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:11px;padding:8px 11px;font-weight:750;font-size:13px}
+.notification-trigger>span:first-child{font-size:18px;color:var(--rose-dark)}
+.notification-count{display:inline-flex;min-width:19px;height:19px;align-items:center;justify-content:center;padding:0 5px;border-radius:99px;background:var(--red);color:#fff;font-size:11px}
+.notification-panel{position:absolute;right:0;top:calc(100% + 10px);width:min(360px,90vw);max-height:440px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:15px;box-shadow:var(--shadow);z-index:100;padding:14px}
+.notification-panel[hidden]{display:none}
+.notification-panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.notification-mark-all{border:0;background:transparent;color:var(--rose-dark);font-weight:750;font-size:12px}
+.notification-item{padding:12px 9px;border-bottom:1px solid #f0e7e8;font-size:13px}
+.notification-item.unread{background:#fff8f9;border-radius:9px}
+.notification-item p{margin:4px 0;color:var(--muted)}
+.notification-item small{color:var(--muted);font-size:11px}
+.notification-item a,.notification-item button{margin-left:8px;font-weight:750;font-size:12px}
+.notification-item button{border:0;background:transparent;color:var(--rose-dark)}
+.notification-empty{color:var(--muted);font-size:13px;padding:12px 4px;text-align:center}
+.notification-history .notification-item{padding:18px 12px}
+.notification-history-link{display:block;text-align:center;padding:12px 4px;font-weight:800}
+@media(max-width:1360px){.notification-wrap{margin:10px 0}.notification-panel{right:auto;left:0}}
