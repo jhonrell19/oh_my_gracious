@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/csrf.php';
+require_once __DIR__ . '/notification-helper.php';
 verifyCsrf();require_once __DIR__.'/security.php';try{securityThrottle($conn,'register-ip',(string)($_SERVER['REMOTE_ADDR']??''),20);}catch(Throwable $e){jsonResponse('error','Too many registrations. Wait 15 minutes.',[],429);}
 
 $firstName = trim((string)($_POST['first_name'] ?? ''));
@@ -75,6 +76,7 @@ try {
     $tok->bind_param('iss', $userId, $tokenHash, $expires);
     $tok->execute();
     audit($conn, 'customer_registered', 'user', $userId, ['email' => $email]);
+    notifyActiveStaff($conn, 'New customer registration', $fullName . ' registered and is awaiting email verification.', 'customers.php');
     $conn->commit();
 
     $verificationUrl = appUrl('backend/verify-email.php?token=' . urlencode($rawToken));
