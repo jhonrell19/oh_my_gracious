@@ -1,7 +1,7 @@
 <?php
 
 declare(strict_types=1);
-require_once __DIR__.'/authorization.php';require_once __DIR__.'/csrf.php';require_once __DIR__.'/booking-helper.php';requireRegularAdmin();verifyCsrf();
+require_once __DIR__.'/authorization.php';require_once __DIR__.'/csrf.php';require_once __DIR__.'/booking-helper.php';require_once __DIR__.'/notification-helper.php';requireRegularAdmin();verifyCsrf();
 $id=(int)($_POST['booking_id']??0);$action=(string)($_POST['action']??'');$allowed=['approve','reject','check_in','complete','mark_paid','cancel','no_show'];
 if($id<=0||!in_array($action,$allowed,true))redirectTo('admin-bookings.php?error='.urlencode('Invalid action.'));
 try{
@@ -44,5 +44,9 @@ try{
     if($release)releaseBookingCapacity($conn,$id);
     if(in_array($action,['reject','cancel','no_show'],true)){$p=$conn->prepare("UPDATE payments SET status=CASE WHEN status='Paid' THEN status ELSE 'Cancelled' END WHERE booking_id=?");$p->bind_param('i',$id);$p->execute();if($b['payment_status']!=='Paid'){$q=$conn->prepare("UPDATE bookings SET payment_status='Cancelled' WHERE id=?");$q->bind_param('i',$id);$q->execute();}}
     if($action==='mark_paid'){$p=$conn->prepare("UPDATE payments SET status='Paid',paid_at=NOW(),verified_by=? WHERE booking_id=?");$p->bind_param('ii',$uid,$id);$p->execute();}
-    audit($conn,'booking_'.$action,'booking',$id);$conn->commit();redirectTo('admin-bookings.php?updated=1');
+    audit($conn,'booking_'.$action,'booking',$id);
+    $customerStmt=$conn->prepare('SELECT user_id FROM bookings WHERE id=?');$customerStmt->bind_param('i',$id);$customerStmt->execute();$customerId=(int)($customerStmt->get_result()->fetch_assoc()['user_id']??0);
+    $labels=['approve'=>'approved','reject'=>'rejected','cancel'=>'cancelled','check_in'=>'checked in','complete'=>'marked completed','no_show'=>'marked no-show','mark_paid'=>'marked as paid'];
+    if($customerId>0)createNotification($conn,$customerId,'Booking update','Your booking #'.$id.' was '.($labels[$action]??'updated').'.','booking-history.php');
+    $conn->commit();redirectTo('admin-bookings.php?updated=1');
 }catch(Throwable $e){try{$conn->rollback();}catch(Throwable $ignored){}error_log('Booking action: '.$e->getMessage());redirectTo('admin-bookings.php?error='.urlencode('Update failed.'));}
