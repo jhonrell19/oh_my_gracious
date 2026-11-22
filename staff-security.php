@@ -53,7 +53,7 @@ if(isset($_SESSION['new_recovery_codes'])){$codes=$_SESSION['new_recovery_codes'
 header('Cache-Control: no-store, private');header('Referrer-Policy: no-referrer');
 ?>
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Staff Security | Oh My Gracious</title><link rel="stylesheet" href="css/style.css"></head><body>
-<header class="navbar"><div class="logo"><img src="assets/oh-my-gracious-logo.png" class="salon-logo-image" alt="" loading="eager"><span class="salon-brand-title">Oh My Gracious<small>Staff Security</small></span></div><nav><?php if(!empty($_SESSION['mfa_verified'])):?><a href="<?=h(roleRedirect($_SESSION['role']))?>">Dashboard</a><?php endif;?><a href="logout.php">Sign out</a></nav></header>
+<header class="navbar"><div class="logo"><img src="assets/oh-my-gracious-logo.png" class="salon-logo-image" alt="" loading="eager"><span class="salon-brand-title">Oh My Gracious<small>Staff Security</small></span></div><nav><?php if(!empty($_SESSION['mfa_verified'])):?><a href="<?=h(roleRedirect($_SESSION['role']))?>">Dashboard</a><?php endif;?><a href="logout.php">Sign out</a><?php include __DIR__ . '/includes/notification-bell.php'; ?></nav></header>
 <main class="page-wrap narrow"><h1>Protect your staff account</h1><p>Signed in as <?=h($_SESSION['email'])?>. Staff access requires your password and an authenticator code.</p>
 <?php if($message):?><div class="alert error"><?=h($message)?></div><?php endif;?>
 <?php if(!$ready):?><section class="panel"><h2>Server setup required</h2><p>The administrator must configure APP_KEY using START_HERE_PHASE3.md. Your account and bookings have not been removed.</p></section>
