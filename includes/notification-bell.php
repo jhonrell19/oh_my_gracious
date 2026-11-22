@@ -5,7 +5,7 @@ if (isset($_SESSION['user_id'])):
 ?>
 <div class="notification-wrap" data-notification-wrap>
   <button class="notification-trigger" type="button" aria-label="Notifications" aria-expanded="false" data-notification-toggle>
-    <span aria-hidden="true">♧</span><span class="notification-label">Notifications</span>
+    <span aria-hidden="true">🔔</span><span class="notification-label">Notifications</span>
     <span class="notification-count" data-notification-count hidden>0</span>
   </button>
   <section class="notification-panel" data-notification-panel hidden aria-label="Recent notifications">
