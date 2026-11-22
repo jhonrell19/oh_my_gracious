@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/authorization.php';
 require_once __DIR__ . '/csrf.php';
 require_once __DIR__ . '/booking-helper.php';
+require_once __DIR__ . '/notification-helper.php';
 
 requireCustomer();
 verifyCsrf();
@@ -174,6 +175,7 @@ try {
         ]
     );
 
+    notifyActiveStaff($conn, 'New booking request', $profile['full_name'] . ' submitted a booking request for ' . $date . ' at ' . $time . '.', 'admin-bookings.php');
     $conn->commit();
     redirectTo('booking-history.php?created=1');
 } catch (Throwable $e) {
