@@ -64,3 +64,84 @@
  .salon-landing-page .landing-nav-actions .landing-create{padding:10px 20px}
  .landing-showcase-bottom{visibility:hidden}
 }
+
+
+/* Public salon information sections — scoped exclusively to the landing page. */
+.salon-landing-page {scroll-behavior:smooth;}
+.salon-landing-page .omg-nav-anchors{display:flex;gap:25px;margin-left:auto;align-items:center}
+.salon-landing-page .omg-nav-anchors a{color:#6a4a54;font-size:14px;font-weight:700;text-decoration:none}
+.salon-landing-page .omg-nav-anchors a:hover{color:#aa6577}
+.salon-landing-page .omg-info-section{padding:clamp(65px,7vw,108px) clamp(22px,6vw,100px);color:#4e3540}
+.salon-landing-page .omg-info-container{width:min(1180px,100%);margin:0 auto}
+.salon-landing-page .omg-section-kicker{font-size:11px;letter-spacing:.2em;font-weight:850;color:#a36a78;margin:0 0 13px}
+.salon-landing-page .omg-info-section h2{font-family:Georgia,"Times New Roman",serif;font-size:clamp(34px,4.3vw,59px);font-weight:500;letter-spacing:-.048em;line-height:1.13;margin:0 0 22px;color:#543541}
+.salon-landing-page .omg-info-section h2 em{color:#ac7886;font-weight:400}
+.salon-landing-page .omg-info-section p{line-height:1.75}
+.salon-landing-page .omg-section-lead{font-size:18px;color:#65525a;line-height:1.8}
+.salon-landing-page .omg-text-link{display:inline-flex;gap:8px;align-items:center;font-size:14px;color:#854859;font-weight:800;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}
+.salon-landing-page .omg-text-link:hover{color:#582a38}
+.salon-landing-page .omg-about{background:#fffbfa}
+.salon-landing-page .omg-about-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(290px,.85fr);gap:clamp(36px,7vw,110px);align-items:center}
+.salon-landing-page .omg-about-layout>div:first-child>p:not(.omg-section-kicker){max-width:650px}
+.salon-landing-page .omg-about-layout>div:first-child>p:not(.omg-section-lead):not(.omg-section-kicker){color:#7e6871}
+.salon-landing-page .omg-services-chips{display:flex;flex-wrap:wrap;gap:9px;margin:26px 0}
+.salon-landing-page .omg-services-chips span{padding:9px 14px;border-radius:40px;background:#f9ebea;border:1px solid #eddbdc;color:#7d4e5c;font-size:13px;font-weight:700}
+.salon-landing-page .omg-about-feature{min-height:430px;padding:36px 30px;background:linear-gradient(145deg,#b67d89,#88505f);border-radius:27px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;box-shadow:0 24px 60px rgba(88,40,55,.14)}
+.salon-landing-page .omg-feature-label{font-size:10px;letter-spacing:.22em;font-weight:800;color:#ffe9e9}
+.salon-landing-page .omg-feature-monogram{width:230px;height:185px;display:grid;place-items:center;margin:12px auto 0}
+.salon-landing-page .omg-feature-monogram img{width:100%;height:100%;object-fit:contain}
+.salon-landing-page .omg-about-feature h3{font-family:Georgia,"Times New Roman",serif;font-size:clamp(23px,2.6vw,33px);font-weight:500;margin:0 0 8px;color:#fff}
+.salon-landing-page .omg-about-feature p{margin:0;color:#fff0f0;font-size:14px}
+.salon-landing-page .omg-feature-footer{font-size:10px;letter-spacing:.16em;margin-top:33px;color:#f9dfdf}
+.salon-landing-page .omg-feature-footer span{padding:0 10px}
+.salon-landing-page .omg-reviews{background:#f7eceb}
+.salon-landing-page .omg-reviews-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(290px,.85fr);gap:clamp(30px,7vw,90px);align-items:center}
+.salon-landing-page .omg-reviews-layout>div:first-child{max-width:700px}
+.salon-landing-page .omg-review-stat{background:#fffdfc;border:1px solid #ecd9da;border-radius:26px;text-align:center;padding:33px 32px;box-shadow:0 16px 40px rgba(86,49,61,.07)}
+.salon-landing-page .omg-review-star{display:block;color:#ad7283;font-size:21px;letter-spacing:.18em;margin-bottom:4px}
+.salon-landing-page .omg-review-stat strong{font-size:clamp(65px,7vw,88px);font-weight:780;line-height:1;display:block;color:#69414f;letter-spacing:-.06em}
+.salon-landing-page .omg-review-stat-title{font-size:18px;font-weight:800;display:block;margin-top:5px}
+.salon-landing-page .omg-review-stat p{margin:14px auto 6px;font-size:14px;color:#765e67;line-height:1.5;max-width:300px}
+.salon-landing-page .omg-review-stat small{color:#927c85;font-size:12px;line-height:1.5;display:block}
+.salon-landing-page .omg-highlights{background:#fffbfa}
+.salon-landing-page .omg-section-heading-row{display:flex;align-items:end;justify-content:space-between;gap:28px;margin-bottom:28px}
+.salon-landing-page .omg-section-heading-row h2{max-width:620px;margin:0}
+.salon-landing-page .omg-section-heading-row p{max-width:320px;color:#7e6871;margin:0}
+.salon-landing-page .omg-highlight-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+.salon-landing-page .omg-highlight-card{overflow:hidden;border-radius:24px;background:#fff;border:1px solid #eee0df;box-shadow:0 13px 30px rgba(81,45,58,.06)}
+.salon-landing-page .omg-highlight-art{height:220px;position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;overflow:hidden;background:radial-gradient(circle at 72% 30%,#e6bbc1,transparent 40%),linear-gradient(125deg,#bd8b96,#8b5d6b);color:#fff4f3}
+.salon-landing-page .omg-highlight-two .omg-highlight-art{background:radial-gradient(circle at 30% 65%,#d7b4a9,transparent 45%),linear-gradient(125deg,#bf8e83,#826476)}
+.salon-landing-page .omg-highlight-art:before,.salon-landing-page .omg-highlight-art:after{content:"";position:absolute;width:260px;height:260px;border:1px solid rgba(255,255,255,.22);border-radius:50%;transform:translate(-110px,65px)}
+.salon-landing-page .omg-highlight-art:after{transform:translate(140px,-75px)}
+.salon-landing-page .omg-highlight-art>span:first-child{font-size:75px;font-family:Georgia,serif;font-weight:400;line-height:1;position:relative;z-index:1}
+.salon-landing-page .omg-highlight-art-word{font-size:11px;letter-spacing:.27em;font-weight:800;margin-top:13px;position:relative;z-index:1}
+.salon-landing-page .omg-highlight-copy{padding:28px}
+.salon-landing-page .omg-highlight-label{color:#a57380;font-size:11px;font-weight:850;letter-spacing:.17em}
+.salon-landing-page .omg-highlight-copy h3{font-family:Georgia,"Times New Roman",serif;color:#513340;font-size:27px;font-weight:500;line-height:1.15;margin:10px 0 9px}
+.salon-landing-page .omg-highlight-copy p{color:#77616b;font-size:15px;margin:0}
+.salon-landing-page .omg-highlights-note{font-size:12px;color:#948087;margin-top:15px}
+.salon-landing-page .omg-contact{background:#f4e7e6}
+.salon-landing-page .omg-contact-heading{max-width:670px;margin:0 0 34px}
+.salon-landing-page .omg-contact-heading p:last-child{color:#7e6871;margin:0}
+.salon-landing-page .omg-contact-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px}
+.salon-landing-page .omg-contact-card{background:#fffdfc;border:1px solid #ead8d8;border-radius:22px;padding:28px;min-width:0;display:flex;flex-direction:column;align-items:flex-start}
+.salon-landing-page .omg-contact-icon{width:47px;height:47px;background:#f8ebec;color:#985767;border-radius:14px;display:grid;place-items:center;font-size:27px;line-height:1}
+.salon-landing-page .omg-contact-card h3{font-size:20px;margin:20px 0 10px;color:#543541}
+.salon-landing-page .omg-contact-card address{font-style:normal;line-height:1.75;color:#6c545d;font-size:14px;margin-bottom:18px}
+.salon-landing-page .omg-contact-card p{color:#8c7680;font-size:13px;margin:12px 0 0}
+.salon-landing-page .omg-contact-value{font-weight:800;font-size:19px;line-height:1.6;color:#824656;overflow-wrap:anywhere}
+.salon-landing-page .omg-contact-email{font-size:15px}
+.salon-landing-page .omg-contact-social{margin-top:23px;display:flex;flex-wrap:wrap;gap:16px 23px;align-items:center;color:#745c66;font-size:13px}
+.salon-landing-page .omg-contact-social>span{font-weight:800;color:#593b46}
+.salon-landing-page .omg-contact-social a{color:#844758;font-weight:750}
+.salon-landing-page .omg-site-footer{background:#34232b;color:#fdf4f2;padding:35px clamp(22px,6vw,100px)}
+.salon-landing-page .omg-footer-layout{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:20px 32px}
+.salon-landing-page .omg-footer-brand{color:#fff8f6;font-family:Georgia,serif;font-size:23px;line-height:1.15}
+.salon-landing-page .omg-footer-brand small{display:block;color:#d7b5bb;font-family:Arial,sans-serif;font-size:9px;letter-spacing:.15em;font-weight:700;margin-top:6px}
+.salon-landing-page .omg-site-footer nav{display:flex;gap:18px;flex-wrap:wrap}
+.salon-landing-page .omg-site-footer nav a{color:#f4dcdf;font-size:13px;font-weight:650}
+.salon-landing-page .omg-site-footer p{font-size:12px;color:#d7b5bb;margin:0}
+@media(max-width:1030px){.salon-landing-page .omg-nav-anchors{gap:14px}.salon-landing-page .omg-info-section{padding:70px 5vw}.salon-landing-page .omg-contact-card{padding:23px}}
+@media(max-width:850px){.salon-landing-page .omg-nav-anchors{display:none}.salon-landing-page .omg-about-layout,.salon-landing-page .omg-reviews-layout{grid-template-columns:1fr}.salon-landing-page .omg-about-feature{min-height:345px}.salon-landing-page .omg-contact-grid{grid-template-columns:1fr 1fr}.salon-landing-page .omg-section-heading-row{align-items:flex-start;flex-direction:column}.salon-landing-page .omg-section-heading-row p{max-width:650px}}
+@media(max-width:600px){.salon-landing-page .omg-info-section{padding:60px 22px}.salon-landing-page .omg-info-section h2{font-size:37px}.salon-landing-page .omg-section-lead{font-size:16px}.salon-landing-page .omg-about-feature{min-height:320px;padding:25px 16px}.salon-landing-page .omg-feature-monogram{height:150px}.salon-landing-page .omg-highlight-grid,.salon-landing-page .omg-contact-grid{grid-template-columns:1fr}.salon-landing-page .omg-highlight-art{height:185px}.salon-landing-page .omg-section-heading-row{gap:10px}.salon-landing-page .omg-footer-layout{align-items:flex-start;flex-direction:column}.salon-landing-page .omg-contact-card{padding:22px}}
+@media(prefers-reduced-motion:reduce){.salon-landing-page{scroll-behavior:auto}}
