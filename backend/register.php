@@ -10,7 +10,9 @@ verifyCsrf();require_once __DIR__.'/security.php';try{securityThrottle($conn,'re
 $firstName = trim((string)($_POST['first_name'] ?? ''));
 $lastName = trim((string)($_POST['last_name'] ?? ''));
 $fullName = trim($firstName.' '.$lastName);
-if ($firstName === '' || $lastName === '' || strlen($firstName) > 80 || strlen($lastName) > 80 || strlen($fullName) > 160) {
+if ($firstName === '' || $lastName === '' || strlen($firstName) > 80 || strlen($lastName) > 80 || strlen($fullName) > 160
+    || preg_match('/^[\p{L}\p{M}]+(?:[\x27 -][\p{L}\p{M}]+)*$/u', $firstName) !== 1
+    || preg_match('/^[\p{L}\p{M}]+(?:[\x27 -][\p{L}\p{M}]+)*$/u', $lastName) !== 1) {
     jsonResponse('error','Please enter a valid first name and last name.',[],422);
 }
 $email = strtolower(trim((string)($_POST['email'] ?? '')));
