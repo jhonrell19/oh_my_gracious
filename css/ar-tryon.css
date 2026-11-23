@@ -58,3 +58,7 @@
   .ar-toolbar button {min-height:44px;flex:1 1 130px}
 }
 @media(max-width:620px){.finger-targets{grid-template-columns:repeat(3,1fr)}.two-col{grid-template-columns:1fr}}
+
+
+/* OMG-HIDE-AR-DEVELOPER-CONTROLS: keep options in DOM for renderer, hide customer-only tuning/debug panels. */
+body .controls-panel details.ar-advanced-controls { display:none !important; }
