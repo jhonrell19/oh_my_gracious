@@ -81,6 +81,11 @@ function servicePriceText(array $service): string
 </header>
 
 <main class="page-wrap narrow">
+    <div style="margin-bottom: 20px;">
+    <button type="button" class="btn secondary" onclick="goBack()">
+        ← Back
+    </button>
+</div>
     <div class="page-heading">
         <div>
             <p class="eyebrow">APPOINTMENTS</p>
@@ -257,12 +262,148 @@ function servicePriceText(array $service): string
                 </div>
             </section>
 
-            <div class="alert warning"><strong>Cancellation and payment policy:</strong> Customers may cancel until <?= (int)$cancelCutoff ?> minutes before their appointment (owner configurable). Ongoing appointments cannot be cancelled online. Once paid online, customer-initiated cancellations are normally non-refundable, except as required by law. Contact the salon for exceptions.</div>
-            <button class="btn primary full" type="submit">Submit Booking Request</button>
-        </form>
+            <div class="alert warning checkout-policy">
+    <strong>Cancellation and payment policy:</strong>
+    Customers may cancel until <?= (int)$cancelCutoff ?>
+    minutes before their appointment.
+    Ongoing appointments cannot be cancelled online.
+</div>
+
+<button class="btn primary full" type="submit">Review Booking</button>
+</form>
     <?php endif; ?>
 </main>
+<dialog id="bookingReview" aria-labelledby="bookingReviewTitle">
+    <h2 id="bookingReviewTitle">Review your booking</h2>
+    <p>Please double-check your details before confirming.</p>
 
+    <h3>Selected services</h3>
+    <ul id="reviewServices"></ul>
+
+    <dl class="review-details">
+        <dt>Date</dt>
+        <dd id="reviewDate"></dd>
+
+        <dt>Time</dt>
+        <dd id="reviewTime"></dd>
+
+        <dt>Estimated duration</dt>
+        <dd id="reviewDuration"></dd>
+
+        <dt>Saved design</dt>
+        <dd id="reviewDesign"></dd>
+
+        <dt>Payment method</dt>
+        <dd>Pay at Salon</dd>
+
+        <dt>Notes</dt>
+        <dd id="reviewNotes"></dd>
+    </dl>
+
+    <div class="review-total">
+        <span id="reviewTotalLabel">Estimated total</span>
+        <strong id="reviewTotal"></strong>
+    </div>
+
+    <p id="reviewPriceNote" hidden>
+        This is a starting estimate. The salon will confirm the final price.
+    </p>
+
+    <p>Your appointment remains subject to salon approval.</p>
+
+    <div class="review-actions">
+        <button type="button" class="btn secondary" id="editBooking">
+            Go Back & Edit
+        </button>
+        <button type="button" class="btn primary" id="confirmBooking">
+            Confirm Booking
+        </button>
+    </div>
+</dialog>
+
+<style>
+#bookingReview {
+    width: min(560px, calc(100vw - 32px));
+    max-height: 85vh;
+    overflow-y: auto;
+    box-sizing: border-box;
+    margin: auto;
+    padding: 28px;
+    border: 1px solid #79575f;
+    border-radius: 20px;
+    background: #292123;
+    color: #fff;
+    box-shadow: 0 20px 70px rgba(0, 0, 0, .4);
+}
+
+#bookingReview::backdrop {
+    background: rgba(0, 0, 0, .7);
+}
+
+#bookingReview h2 {
+    margin: 0 0 12px;
+    color: #f0c5cf;
+}
+
+#bookingReview p {
+    line-height: 1.6;
+}
+
+#reviewServices {
+    padding-left: 22px;
+}
+
+#reviewServices li {
+    margin-bottom: 10px;
+    overflow-wrap: anywhere;
+}
+
+#bookingReview .review-details {
+    display: grid;
+    grid-template-columns: 1fr 1.5fr;
+    gap: 12px 16px;
+    margin: 24px 0;
+}
+
+#bookingReview dt {
+    color: #e4b7c2;
+    font-weight: 600;
+}
+
+#bookingReview dd {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+#bookingReview .review-total {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 18px 0;
+    border-top: 1px solid #79575f;
+    font-size: 1.15rem;
+}
+
+#bookingReview .review-actions {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 24px;
+}
+
+@media (max-width: 480px) {
+    #bookingReview {
+        padding: 20px;
+    }
+
+    #bookingReview .review-actions .btn {
+        width: 100%;
+    }
+}
+</style>
 <?php if (!$needsProfile): ?>
 <script>
 const checks = [...document.querySelectorAll('.service-check')];
@@ -377,16 +518,244 @@ dateEl.addEventListener('change', loadTimes);
 searchEl.addEventListener('input', filterServices);
 categoryEl.addEventListener('change', filterServices);
 
-document.getElementById('bookingForm').addEventListener('submit', event => {
-    if (!selectedIds().length) {
+const bookingForm = document.getElementById('bookingForm');
+const reviewDialog = document.getElementById('bookingReview');
+const editBookingButton = document.getElementById('editBooking');
+const confirmBookingButton = document.getElementById('confirmBooking');
+const reviewButton = bookingForm.querySelector('button[type="submit"]');
+
+let bookingConfirmed = false;
+let bookingSubmitting = false;
+
+function reviewText(id, value) {
+    document.getElementById(id).textContent = value;
+}
+
+function fillBookingReview() {
+    const serviceList = document.getElementById('reviewServices');
+    serviceList.replaceChildren();
+
+    checks.filter(check => check.checked && !check.disabled).forEach(check => {
+        const card = check.closest('[data-service-card]');
+        const name = card.querySelector('.service-main strong').textContent.trim();
+        const quantity = quantityFor(check);
+        const amount = Number(check.dataset.price) * quantity;
+        const isRange = check.dataset.pricingType === 'range';
+        const isPerNail = check.dataset.pricingType === 'per_nail';
+
+        const item = document.createElement('li');
+
+        item.textContent =
+            name +
+            (isPerNail ? ' — ' + quantity + ' nail(s)' : '') +
+            ' — ' +
+            (isRange ? 'From ' : '') +
+            '₱' + amount.toLocaleString('en-PH', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+
+        serviceList.append(item);
+    });
+
+    // Build a local date so timezone conversion cannot change the day.
+    const [year, month, day] = dateEl.value.split('-').map(Number);
+    const date = new Date(year, month - 1, day);
+
+    reviewText('reviewDate', date.toLocaleDateString('en-PH', {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+    }));
+
+    reviewText('reviewTime', timeEl.selectedOptions[0].textContent);
+    reviewText('reviewDuration', durationEl.textContent);
+
+    const design = bookingForm.querySelector('[name="selected_design_id"]');
+    reviewText('reviewDesign', design.selectedOptions[0].textContent.trim());
+
+    const notes = bookingForm.querySelector('[name="notes"]').value.trim();
+    reviewText('reviewNotes', notes || 'None');
+
+    reviewText('reviewTotalLabel', totalLabel.textContent);
+    reviewText('reviewTotal', totalEl.textContent);
+
+    document.getElementById('reviewPriceNote').hidden =
+        !checks.some(check =>
+            check.checked && check.dataset.pricingType === 'range'
+        );
+}
+
+bookingForm.addEventListener('submit', event => {
+    if (bookingSubmitting) {
         event.preventDefault();
-        alert('Select at least one available service.');
+        return;
     }
+
+    if (!checks.some(check => check.checked && !check.disabled)) {
+        event.preventDefault();
+        bookingConfirmed = false;
+        alert('Select at least one available service.');
+        return;
+    }
+
+    if (!timeEl.value || timeEl.selectedOptions[0]?.disabled) {
+        event.preventDefault();
+        bookingConfirmed = false;
+        alert('Please select an available booking time.');
+        return;
+    }
+
+    if (!bookingConfirmed) {
+        event.preventDefault();
+        fillBookingReview();
+
+        if (!reviewDialog.open) {
+            reviewDialog.showModal();
+            editBookingButton.focus();
+        }
+
+        return;
+    }
+
+    // Allow the normal POST with the existing CSRF token and form fields.
+    bookingSubmitting = true;
+    confirmBookingButton.disabled = true;
+    confirmBookingButton.textContent = 'Submitting…';
+    editBookingButton.disabled = true;
+    reviewButton.disabled = true;
+});
+
+editBookingButton.addEventListener('click', () => {
+    reviewDialog.close();
+});
+
+reviewDialog.addEventListener('close', () => {
+    if (!bookingSubmitting) {
+        bookingConfirmed = false;
+        reviewButton.focus();
+    }
+});
+
+confirmBookingButton.addEventListener('click', () => {
+    if (bookingSubmitting) return;
+
+    if (!bookingForm.reportValidity()) {
+        reviewDialog.close();
+        return;
+    }
+
+    bookingConfirmed = true;
+    bookingForm.requestSubmit();
+});
+
+// Restore usable buttons if the customer returns with browser Back.
+window.addEventListener('pageshow', () => {
+    bookingConfirmed = false;
+    bookingSubmitting = false;
+    confirmBookingButton.disabled = false;
+    confirmBookingButton.textContent = 'Confirm Booking';
+    editBookingButton.disabled = false;
+    reviewButton.disabled = false;
+
+    if (reviewDialog.open) reviewDialog.close();
 });
 
 filterServices();
 updateSummary();
+const reviewBtn = document.getElementById('reviewOrderBtn');
+const editBtn = document.getElementById('editOrderBtn');
+const reviewPanel = document.getElementById('orderReview');
+
+const bookingSections = [
+    ...document.querySelectorAll('#bookingForm > section')
+];
+
+reviewBtn.addEventListener('click', () => {
+    if (!selectedIds().length) {
+        alert('Please select at least one service.');
+        return;
+    }
+
+    if (!dateEl.value || !timeEl.value) {
+        alert('Please select your appointment date and time.');
+        return;
+    }
+
+    const selectedServices = checks.filter(c => c.checked);
+    const reviewList = document.getElementById('reviewServices');
+
+    reviewList.innerHTML = '';
+
+    selectedServices.forEach(check => {
+        const name = check.closest('.service-option')
+            .querySelector('strong').textContent;
+
+        const qty = quantityFor(check);
+        const price = Number(check.dataset.price) * qty;
+
+        const item = document.createElement('p');
+        item.textContent = `${name} × ${qty} — ₱${price.toFixed(2)}`;
+
+        reviewList.appendChild(item);
+    });
+
+    document.getElementById('reviewDate').textContent =
+        'Date: ' + dateEl.value;
+
+    document.getElementById('reviewTime').textContent =
+        'Time: ' + timeEl.selectedOptions[0].textContent;
+
+    const design = document.querySelector(
+        '[name="selected_design_id"]'
+    );
+
+    document.getElementById('reviewDesign').textContent =
+        'Design: ' + design.selectedOptions[0].textContent;
+
+    document.getElementById('reviewNotes').textContent =
+        'Notes: ' +
+        (document.querySelector('[name="notes"]').value || 'None');
+
+    document.getElementById('reviewDuration').textContent =
+        'Estimated duration: ' + durationEl.textContent;
+
+    document.getElementById('reviewTotal').textContent =
+        totalEl.textContent;
+
+    bookingSections.forEach(section =>
+        section.classList.add('hidden')
+    );
+
+    document.querySelector('.checkout-policy').classList.add('hidden');
+    reviewBtn.classList.add('hidden');
+    reviewPanel.classList.remove('hidden');
+
+    reviewPanel.scrollIntoView({ behavior: 'smooth' });
+});
+
+editBtn.addEventListener('click', () => {
+    reviewPanel.classList.add('hidden');
+
+    bookingSections.forEach(section =>
+        section.classList.remove('hidden')
+    );
+
+    document.querySelector('.checkout-policy').classList.remove('hidden');
+    reviewBtn.classList.remove('hidden');
+
+    reviewBtn.scrollIntoView({ behavior: 'smooth' });
+});
 </script>
 <?php endif; ?>
-<script src="js/site-ui.js?v=2" defer></script></body>
+<script src="js/site-ui.js?v=2" defer></script></body><script>
+function goBack() {
+    if (window.history.length > 1) {
+        window.history.back();
+    } else {
+        window.location.href = 'user-dashboard.php';
+    }
+}
+</script>
 </html>

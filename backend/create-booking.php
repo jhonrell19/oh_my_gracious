@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/authorization.php';
 require_once __DIR__ . '/csrf.php';
 require_once __DIR__ . '/booking-helper.php';
+require_once __DIR__ . '/notification-helper.php';
 
 requireCustomer();
 verifyCsrf();
@@ -174,6 +175,8 @@ try {
         ]
     );
 
+    createNotification($conn, $userId, 'Booking request received', 'Your booking #' . $bookingId . ' is pending approval.', 'booking-history.php');
+    notifyActiveStaff($conn, 'New booking request', 'Booking #' . $bookingId . ' is awaiting approval.', 'admin-bookings.php');
     $conn->commit();
     redirectTo('booking-history.php?created=1');
 } catch (Throwable $e) {

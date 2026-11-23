@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__.'/authorization.php';
 require_once __DIR__.'/csrf.php';
 require_once __DIR__.'/booking-helper.php';
+require_once __DIR__.'/notification-helper.php';
 requireCustomer(); verifyCsrf();
 $id=(int)($_POST['booking_id']??0);$userId=(int)$_SESSION['user_id'];
 try {
@@ -24,7 +25,9 @@ try {
     releaseBookingCapacity($conn,$id);
     $p=$conn->prepare("UPDATE payments SET status='Cancelled' WHERE booking_id=? AND status='To Pay'");$p->bind_param('i',$id);$p->execute();
     audit($conn,'booking_cancelled','booking',$id,['source'=>'customer']);
-    $conn->commit();redirectTo('booking-history.php?cancelled=1');
+    createNotification($conn, $userId, 'Booking cancelled', 'You cancelled booking #' . $id . '.', 'booking-history.php');
+notifyActiveStaff($conn, 'Customer cancellation', 'Booking #' . $id . ' was cancelled by the customer.', 'admin-bookings.php');
+$conn->commit();redirectTo('booking-history.php?cancelled=1');
 } catch(Throwable $e) {
     try{$conn->rollback();}catch(Throwable $ignored){}
     redirectTo('booking-history.php?error='.urlencode($e->getMessage()));

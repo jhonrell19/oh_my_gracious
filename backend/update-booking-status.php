@@ -1,11 +1,11 @@
 <?php
 
 declare(strict_types=1);
-require_once __DIR__.'/authorization.php';require_once __DIR__.'/csrf.php';require_once __DIR__.'/booking-helper.php';requireRegularAdmin();verifyCsrf();
+require_once __DIR__.'/authorization.php';require_once __DIR__.'/csrf.php';require_once __DIR__.'/booking-helper.php';require_once __DIR__.'/notification-helper.php';requireRegularAdmin();verifyCsrf();
 $id=(int)($_POST['booking_id']??0);$action=(string)($_POST['action']??'');$allowed=['approve','reject','check_in','complete','mark_paid','cancel','no_show'];
 if($id<=0||!in_array($action,$allowed,true))redirectTo('admin-bookings.php?error='.urlencode('Invalid action.'));
 try{
-    $conn->begin_transaction();$s=$conn->prepare('SELECT b.id,b.status,b.booking_date,b.booking_time,b.payment_status FROM bookings b WHERE b.id=? FOR UPDATE');$s->bind_param('i',$id);$s->execute();$b=$s->get_result()->fetch_assoc();if(!$b){$conn->rollback();redirectTo('admin-bookings.php?error='.urlencode('Booking not found.'));}
+    $conn->begin_transaction();$s=$conn->prepare('SELECT b.id,b.user_id,b.status,b.booking_date,b.booking_time,b.payment_status FROM bookings b WHERE b.id=? FOR UPDATE');$s->bind_param('i',$id);$s->execute();$b=$s->get_result()->fetch_assoc();if(!$b){$conn->rollback();redirectTo('admin-bookings.php?error='.urlencode('Booking not found.'));}
     if ($action === 'mark_paid') {
         $p = $conn->prepare('SELECT gateway FROM payments WHERE booking_id=? FOR UPDATE');
         $p->bind_param('i', $id); $p->execute();
@@ -44,5 +44,17 @@ try{
     if($release)releaseBookingCapacity($conn,$id);
     if(in_array($action,['reject','cancel','no_show'],true)){$p=$conn->prepare("UPDATE payments SET status=CASE WHEN status='Paid' THEN status ELSE 'Cancelled' END WHERE booking_id=?");$p->bind_param('i',$id);$p->execute();if($b['payment_status']!=='Paid'){$q=$conn->prepare("UPDATE bookings SET payment_status='Cancelled' WHERE id=?");$q->bind_param('i',$id);$q->execute();}}
     if($action==='mark_paid'){$p=$conn->prepare("UPDATE payments SET status='Paid',paid_at=NOW(),verified_by=? WHERE booking_id=?");$p->bind_param('ii',$uid,$id);$p->execute();}
-    audit($conn,'booking_'.$action,'booking',$id);$conn->commit();redirectTo('admin-bookings.php?updated=1');
+    audit($conn,'booking_'.$action,'booking',$id);$notices = [
+    'approve' => ['Booking approved', 'Your booking #' . $id . ' was approved.'],
+    'reject' => ['Booking rejected', 'Your booking #' . $id . ' was rejected.'],
+    'cancel' => ['Booking cancelled', 'Your booking #' . $id . ' was cancelled.'],
+    'no_show' => ['Missed appointment', 'Booking #' . $id . ' was marked as no-show.'],
+    'check_in' => ['Checked in', 'You have been checked in for booking #' . $id . '.'],
+    'complete' => ['Booking completed', 'Your booking #' . $id . ' is completed.'],
+    'mark_paid' => ['Payment confirmed', 'Payment for booking #' . $id . ' was recorded.']
+];
+if (isset($notices[$action])) {
+    createNotification($conn, (int)$b['user_id'], $notices[$action][0], $notices[$action][1], 'booking-history.php');
+}
+$conn->commit();redirectTo('admin-bookings.php?updated=1');
 }catch(Throwable $e){try{$conn->rollback();}catch(Throwable $ignored){}error_log('Booking action: '.$e->getMessage());redirectTo('admin-bookings.php?error='.urlencode('Update failed.'));}
