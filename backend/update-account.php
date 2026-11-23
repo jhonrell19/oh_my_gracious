@@ -23,10 +23,6 @@ $phone = normalizePhilippinePhone(
 );
 
 $dob = trim((string) ($_POST['date_of_birth'] ?? ''));
-$techRaw = trim(
-    (string) ($_POST['preferred_technician_id'] ?? '')
-);
-
 $prefs = trim(
     (string) ($_POST['nail_preferences'] ?? '')
 );
@@ -79,37 +75,6 @@ if ($dob !== '') {
 
 /*
 |--------------------------------------------------------------------------
-| Validate preferred technician
-|--------------------------------------------------------------------------
-*/
-
-$tech = null;
-
-if ($techRaw !== '' && ctype_digit($techRaw)) {
-
-    $tech = (int) $techRaw;
-
-    $stmt = $conn->prepare(
-        "SELECT id
-         FROM technicians
-         WHERE id = ?
-         AND status = 'active'
-         LIMIT 1"
-    );
-
-    $stmt->bind_param('i', $tech);
-    $stmt->execute();
-
-    if ($stmt->get_result()->num_rows !== 1) {
-        $tech = null;
-    }
-
-    $stmt->close();
-}
-
-
-/*
-|--------------------------------------------------------------------------
 | Check duplicate phone number
 |--------------------------------------------------------------------------
 */
@@ -155,18 +120,16 @@ $stmt = $conn->prepare(
         full_name = ?,
         phone_number = ?,
         date_of_birth = ?,
-        preferred_technician_id = ?,
         nail_preferences = ?,
         allergy_notes = ?
      WHERE id = ?"
 );
 
 $stmt->bind_param(
-    'sssissi',
+    'sssssi',
     $full,
     $phone,
     $dobValue,
-    $tech,
     $prefs,
     $allergies,
     $userId
