@@ -23,7 +23,56 @@ async function loadConfig(){
 
 
 async function userLogin(){hideMessage();const id=$('loginIdentifier').value.trim(),pw=$('loginPassword').value;if(!id||!pw)return showMessage('Enter your email and password.');const fd=withCsrf(new FormData());fd.append('identifier',id);fd.append('password',pw);try{const d=await jsonPost('backend/user-login.php',fd);if(d.status==='success')location.href=d.redirect;else showMessage(d.message);}catch(e){showMessage(e.message);}}
-async function registerUser(){hideMessage();const first=$('registerFirstName').value.trim(),last=$('registerLastName').value.trim(),email=$('registerEmail').value.trim(),phone=$('registerPhone').value.trim(),pw=$('registerPassword').value,cp=$('registerConfirmPassword').value;if(!first||!last||!email||!phone||!pw||!cp)return showMessage('Complete all required fields.');if(!strongPassword(pw))return showMessage('Password does not meet the security rules.');if(pw!==cp)return showMessage('Passwords do not match.');if(!$('registerConsent').checked)return showMessage('Please confirm the privacy/account terms.');const fd=withCsrf(new FormData());[['first_name',first],['last_name',last],['email',email],['phone_number',phone],['password',pw],['confirm_password',cp],['date_of_birth',$('registerDob').value],['preferred_technician_id',''],['nail_preferences',$('registerNailPreferences').value.trim()],['allergy_notes',$('registerAllergies').value.trim()]].forEach(([k,v])=>fd.append(k,v));try{const d=await jsonPost('backend/register.php',fd);if(d.status==='success')showMessage(d.message,'success',d.verification_url||null);else showMessage(d.message);}catch(e){showMessage(e.message);}}
+async function registerUser(){
+  hideMessage();
+  const first=$('registerFirstName').value.trim();
+  const last=$('registerLastName').value.trim();
+  const email=$('registerEmail').value.trim();
+  const phone=$('registerPhone').value.trim();
+  const pw=$('registerPassword').value;
+  const cp=$('registerConfirmPassword').value;
+  if(!first||!last||!email||!phone||!pw||!cp)return showMessage('Complete all required fields.');
+  const namePattern=/^[\p{L}\p{M}]+(?:[ '\-][\p{L}\p{M}]+)*$/u;
+  if(!namePattern.test(first)||!namePattern.test(last))return showMessage('Names may contain letters, spaces, apostrophes, and hyphens only.');
+  if(!/^09\d{9}$/.test(phone))return showMessage('Enter an 11-digit mobile number starting with 09.');
+  if(!strongPassword(pw))return showMessage('Password does not meet the security rules.');
+  if(pw!==cp)return showMessage('Passwords do not match.');
+  if(!$('registerConsent').checked)return showMessage('Please confirm the privacy/account terms.');
+  const fd=withCsrf(new FormData());
+  [['first_name',first],['last_name',last],['email',email],['phone_number',phone],['password',pw],['confirm_password',cp],['date_of_birth',$('registerDob').value],['nail_preferences',$('registerNailPreferences').value.trim()],['allergy_notes',$('registerAllergies').value.trim()]].forEach(([k,v])=>fd.append(k,v));
+  try{const d=await jsonPost('backend/register.php',fd);if(d.status==='success')showMessage(d.message,'success',d.verification_url||null);else showMessage(d.message);}catch(e){showMessage(e.message);}
+}
+
+function installRegistrationInputGuards(){
+  const sanitizeName=value=>value.replace(/[^\p{L}\p{M} '\-]/gu,'');
+  ['registerFirstName','registerLastName'].forEach(id=>{
+    const el=$(id);
+    el.addEventListener('input',()=>{
+      const before=el.value.slice(0,el.selectionStart ?? el.value.length);
+      const result=sanitizeName(el.value);
+      if(result!==el.value){
+        el.value=result;
+        const pos=sanitizeName(before).length;
+        el.setSelectionRange(pos,pos);
+      }
+    });
+  });
+  const phone=$('registerPhone');
+  phone.addEventListener('input',()=>{phone.value=phone.value.replace(/\D/g,'').slice(0,11);});
+}
+
+function installPasswordEyeButtons(){
+  document.querySelectorAll('[data-toggle-password]').forEach(button=>{
+    const input=$(button.dataset.togglePassword);
+    if(!input)return;
+    button.addEventListener('click',()=>{
+      const show=input.type==='password';
+      input.type=show?'text':'password';
+      button.setAttribute('aria-label',show?'Hide password':'Show password');
+      button.setAttribute('aria-pressed',String(show));
+    });
+  });
+}
 
 function initializeGoogle(){
   if(!authConfig.google_enabled)return;
@@ -45,7 +94,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   $('showLoginBtn').addEventListener('click',showLogin);
   $('loginButton').addEventListener('click',userLogin);
   $('registerButton').addEventListener('click',registerUser);
-  $('showLoginPassword').addEventListener('change',e=>$('loginPassword').type=e.target.checked?'text':'password');
+  installRegistrationInputGuards();
+  installPasswordEyeButtons();
   const params=new URLSearchParams(location.search);if(params.get('verified')==='1')showMessage('Email verified. You can sign in now.','success');
   if(location.hash==='#register')showRegister();
   loadConfig().catch(()=>showMessage('Some sign-in options could not be loaded.'));
