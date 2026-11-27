@@ -125,7 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $success = true;
-            $message = 'Repair completed. All required application tables are present. Existing tables and records were not changed or deleted.';
+            $message = 'Repair completed. Required tables are present. Missing default services were added; existing service records were left unchanged.';
         } catch (Throwable $e) {
             error_log('Render users-table repair failed: ' . $e->getMessage());
             http_response_code(500);
@@ -136,7 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     http_response_code(503);
     $message = 'Repair is locked. Configure DB_REPAIR_TOKEN in Render before using this page.';
 } else {
-    $message = 'Enter the one-time repair token configured in Render. This repair only creates missing tables.';
+    $message = 'Enter the one-time repair token configured in Render. This repair creates missing tables and restores only missing default services.';
 }
 ?>
 <!doctype html>
