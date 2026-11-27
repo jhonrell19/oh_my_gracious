@@ -109,7 +109,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $conn->query("CREATE TABLE IF NOT EXISTS login_attempts (\n  id INT AUTO_INCREMENT PRIMARY KEY,\n  identifier_hash CHAR(64) NOT NULL,\n  ip_address VARCHAR(64) NOT NULL,\n  was_successful TINYINT(1) NOT NULL DEFAULT 0,\n  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  KEY idx_login_attempt (identifier_hash, ip_address, created_at)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
 
-            $requiredTables = ['users','technicians','audit_logs','user_security','security_attempts','services','saved_designs','bookings','booking_items','booking_time_slots','booking_slot_inventory','booking_slots','payments','auth_identities','email_verification_tokens','password_reset_tokens','system_settings','login_attempts'];
+            $conn->query("CREATE TABLE IF NOT EXISTS payment_checkout_requests (\n  booking_id INT PRIMARY KEY,\n  request_key VARCHAR(80) NOT NULL UNIQUE,\n  request_json MEDIUMTEXT NOT NULL,\n  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  session_id VARCHAR(120) NULL UNIQUE,\n  checkout_url TEXT NULL,\n  UNIQUE KEY uq_request_booking (booking_id)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
+
+            $conn->query("CREATE TABLE IF NOT EXISTS payment_webhook_events (\n  event_key VARCHAR(190) PRIMARY KEY,\n  booking_id INT NOT NULL,\n  session_id VARCHAR(120) NOT NULL,\n  payment_id VARCHAR(120) NOT NULL UNIQUE,\n  amount_centavos BIGINT NOT NULL,\n  received_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
+
+            $requiredTables = ['users','technicians','audit_logs','user_security','security_attempts','services','saved_designs','bookings','booking_items','booking_time_slots','booking_slot_inventory','booking_slots','payments','auth_identities','email_verification_tokens','password_reset_tokens','system_settings','login_attempts','payment_checkout_requests','payment_webhook_events'];
             $tableList = "'" + implode("','", $requiredTables) + "'";
             $check = $conn->query("SELECT COUNT(*) AS total FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN (" . $tableList . ")");
             $count = (int)$check->fetch_assoc()['total'];
