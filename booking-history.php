@@ -29,8 +29,148 @@ $canPay=paymongoEnabled()&&empty($b['amount_is_estimate'])&&in_array($b['status'
 <td><span class="status <?=h(strtolower(str_replace([' ','-'],'',$b['status'])))?>"><?=h($b['status'])?></span></td>
 <td><strong><?=h($pmethod==='Cash'?'Pay at Salon':$pmethod)?></strong><br><span class="status neutral"><?=h($pstatus)?></span><?php if($b['reference_number']):?><br><small>Reference: <?=h($b['reference_number'])?></small><?php endif;?></td>
 <td><div class="action-stack">
-<?php if($canPay):?><form method="post" action="backend/create-paymongo-checkout.php" onsubmit="return confirm('Once paid online, customer-initiated cancellations are normally non-refundable except as required by law. Continue to PayMongo?')"><?=csrfInput()?><input type="hidden" name="booking_id" value="<?=(int)$b['id']?>"><button class="btn primary small" type="submit">Pay Online</button></form><?php endif;?>
+<?php if($canPay):?><form method="post" action="backend/create-paymongo-checkout.php" data-payment-confirm><?=csrfInput()?><input type="hidden" name="booking_id" value="<?=(int)$b['id']?>"><button class="btn primary small" type="submit">Pay Online</button></form><?php endif;?>
 <?php if($pstatus==='Paid'):?><a class="btn ghost small" href="receipt.php?id=<?=(int)$b['id']?>">View Receipt</a><?php endif;?>
 <?php if($canCancel):?><form method="post" action="backend/cancel-booking.php" onsubmit="return confirm('Cancel this booking and release the reserved service hours?')"><?=csrfInput()?><input type="hidden" name="booking_id" value="<?=(int)$b['id']?>"><button class="btn danger small" type="submit">Cancel Booking</button></form>
 <?php elseif(in_array($b['status'],['Pending','Approved','Checked-in'],true)):?><span class="field-help">Cancellation closed. Contact salon staff.</span><?php endif;?>
-</div></td></tr><?php endwhile;?></tbody></table></div></div></main><script src="js/site-ui.js?v=2" defer></script></body></html>
+</div></td></tr><?php endwhile;?></tbody></table></div></div></main><script src="js/site-ui.js?v=2" defer></script><style>
+#paymentConfirmDialog {
+    box-sizing: border-box;
+    width: min(480px, calc(100vw - 32px));
+    max-height: 85vh;
+    overflow-y: auto;
+    margin: auto;
+    padding: 28px;
+    border: 1px solid #d7b6bf;
+    border-radius: 22px;
+    background: #fffafb;
+    color: #38272c;
+    box-shadow: 0 24px 80px rgba(0,0,0,.25);
+}
+#paymentConfirmDialog::backdrop {
+    background: rgba(30,20,24,.6);
+}
+#paymentConfirmDialog h2 {
+    margin: 0 0 14px;
+    color: #914759;
+    font-size: 25px;
+}
+#paymentConfirmDialog p {
+    margin: 0 0 24px;
+    line-height: 1.7;
+    color: #503b42;
+}
+#paymentConfirmDialog .payment-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+#paymentConfirmDialog button {
+    min-height: 44px;
+}
+@media (max-width: 480px) {
+    #paymentConfirmDialog .payment-dialog-actions button {
+        width: 100%;
+    }
+}
+</style>
+
+<dialog id="paymentConfirmDialog"
+        aria-labelledby="paymentConfirmTitle"
+        aria-describedby="paymentConfirmDescription">
+    <h2 id="paymentConfirmTitle">Continue to payment?</h2>
+
+    <p id="paymentConfirmDescription">
+        Once paid online, customer-initiated cancellations are normally
+        non-refundable, except as required by law.
+        You will continue to PayMongo to complete your payment.
+    </p>
+
+    <div class="payment-dialog-actions">
+        <button type="button" class="btn secondary" id="paymentGoBack">
+            Go Back
+        </button>
+        <button type="button" class="btn primary" id="paymentContinue">
+            Continue to PayMongo
+        </button>
+    </div>
+</dialog>
+
+<script>
+(() => {
+    const dialog = document.getElementById('paymentConfirmDialog');
+    const back = document.getElementById('paymentGoBack');
+    const proceed = document.getElementById('paymentContinue');
+
+    let pendingForm = null;
+    let trigger = null;
+    let submitting = false;
+    let approved = false;
+
+    document.querySelectorAll('form[data-payment-confirm]').forEach(form => {
+        form.addEventListener('submit', event => {
+            if (submitting) {
+                event.preventDefault();
+                return;
+            }
+
+            if (approved && pendingForm === form) {
+                approved = false;
+                submitting = true;
+                proceed.disabled = true;
+                back.disabled = true;
+                proceed.textContent = 'Opening payment...';
+                return;
+            }
+
+            event.preventDefault();
+
+            if (dialog.open) return;
+
+            pendingForm = form;
+            trigger = event.submitter;
+            dialog.showModal();
+            back.focus();
+        });
+    });
+
+    back.addEventListener('click', () => dialog.close());
+
+    dialog.addEventListener('cancel', event => {
+        if (submitting) event.preventDefault();
+    });
+
+    dialog.addEventListener('close', () => {
+        if (submitting) return;
+        pendingForm = null;
+        approved = false;
+        trigger?.focus();
+        trigger = null;
+    });
+
+    proceed.addEventListener('click', () => {
+        if (!pendingForm || submitting) return;
+
+        if (!pendingForm.reportValidity()) {
+            dialog.close();
+            return;
+        }
+
+        approved = true;
+        pendingForm.requestSubmit();
+        approved = false;
+    });
+
+    window.addEventListener('pageshow', () => {
+        submitting = false;
+        approved = false;
+        proceed.disabled = false;
+        back.disabled = false;
+        proceed.textContent = 'Continue to PayMongo';
+        if (dialog.open) dialog.close();
+        pendingForm = null;
+    });
+})();
+</script>
+</body></html>
