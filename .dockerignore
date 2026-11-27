@@ -18,6 +18,7 @@ tests/
 tools/
 !tools/
 !tools/repair-render-users.php
+!tools/import-render-data.php
 vendor/
 
 uploads/designs/*
