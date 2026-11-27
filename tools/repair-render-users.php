@@ -53,14 +53,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     FOREIGN KEY (preferred_technician_id) REFERENCES technicians(id) ON DELETE SET NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-            $check = $conn->query("SELECT COUNT(*) AS total FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('users','technicians')");
+            $conn->query("CREATE TABLE IF NOT EXISTS audit_logs (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                actor_user_id INT NULL,
+                action VARCHAR(120) NOT NULL,
+                entity_type VARCHAR(80) NULL,
+                entity_id INT NULL,
+                details TEXT NULL,
+                ip_address VARCHAR(64) NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                KEY idx_audit_created (created_at),
+                KEY idx_audit_actor (actor_user_id, created_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+            $check = $conn->query("SELECT COUNT(*) AS total FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('users','technicians','audit_logs')");
             $count = (int)$check->fetch_assoc()['total'];
-            if ($count !== 2) {
+            if ($count !== 3) {
                 throw new RuntimeException('The required tables could not be verified.');
             }
 
             $success = true;
-            $message = 'Repair completed. The users and technicians tables are present. No existing tables or records were deleted or modified.';
+            $message = 'Repair completed. The users, technicians, and audit_logs tables are present. No existing records were changed or deleted.';
         } catch (Throwable $e) {
             error_log('Render users-table repair failed: ' . $e->getMessage());
             http_response_code(500);
