@@ -66,14 +66,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 KEY idx_audit_actor (actor_user_id, created_at)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-            $check = $conn->query("SELECT COUNT(*) AS total FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('users','technicians','audit_logs')");
+            $conn->query("CREATE TABLE IF NOT EXISTS user_security (
+                user_id INT PRIMARY KEY,
+                session_version INT NOT NULL DEFAULT 1,
+                totp_secret TEXT NULL,
+                last_totp_step BIGINT NOT NULL DEFAULT -1,
+                recovery_hashes TEXT NULL,
+                CONSTRAINT fk_user_security_user
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+            $conn->query("CREATE TABLE IF NOT EXISTS security_attempts (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                bucket VARCHAR(64) NOT NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                KEY security_bucket_time (bucket, created_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+            $check = $conn->query("SELECT COUNT(*) AS total FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('users','technicians','audit_logs','user_security','security_attempts')");
             $count = (int)$check->fetch_assoc()['total'];
-            if ($count !== 3) {
+            if ($count !== 5) {
                 throw new RuntimeException('The required tables could not be verified.');
             }
 
             $success = true;
-            $message = 'Repair completed. The users, technicians, and audit_logs tables are present. No existing records were changed or deleted.';
+            $message = 'Repair completed. The users, technicians, audit_logs, user_security, and security_attempts tables are present. No existing records were changed or deleted.';
         } catch (Throwable $e) {
             error_log('Render users-table repair failed: ' . $e->getMessage());
             http_response_code(500);
