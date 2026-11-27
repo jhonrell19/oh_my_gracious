@@ -16,6 +16,8 @@
 
 tests/
 tools/
+!tools/
+!tools/repair-render-users.php
 vendor/
 
 uploads/designs/*
