@@ -37,11 +37,14 @@ define('GOOGLE_CLIENT_ID', env('GOOGLE_CLIENT_ID', ''));
 
 
 require_once __DIR__.'/secret-store.php';
-try { $paymentConfig=savedPaymentConfig(); }
-catch (Throwable $e) {
+
+$paymentConfig = null;
+
+try {
+    $paymentConfig = savedPaymentConfig();
+} catch (Throwable $e) {
     error_log('Payment configuration unavailable: ' . $e->getMessage());
-    http_response_code(503);
-    exit('Secure configuration unavailable. Contact the site administrator.');
+    $paymentConfig = null;
 }
 define('PAYMONGO_SECRET_KEY', $paymentConfig['key'] ?? env('PAYMONGO_SECRET_KEY', ''));
 define('PAYMONGO_WEBHOOK_SECRET', $paymentConfig['webhook'] ?? env('PAYMONGO_WEBHOOK_SECRET', ''));
