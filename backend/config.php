@@ -28,7 +28,12 @@ function env(string $key, ?string $default = null): ?string
 }
 
 define('APP_ENV', env('APP_ENV', 'local'));
-define('APP_URL', rtrim((string)env('APP_URL', 'http://localhost/oh_my_gracious'), '/'));
+// On Render, prefer its externally advertised HTTPS URL over APP_URL so redirects
+// never expose the container's internal HTTP port (10000).
+$appUrl = APP_ENV === 'production'
+    ? env('RENDER_EXTERNAL_URL', env('APP_URL', 'http://localhost/oh_my_gracious'))
+    : env('APP_URL', 'http://localhost/oh_my_gracious');
+define('APP_URL', rtrim((string)$appUrl, '/'));
 define('APP_TIMEZONE', env('APP_TIMEZONE', 'Asia/Manila'));
 date_default_timezone_set((string)APP_TIMEZONE);
 
