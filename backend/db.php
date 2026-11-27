@@ -7,13 +7,23 @@ require_once __DIR__ . '/config.php';
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
 try {
-    $conn = new mysqli(
-        (string)env('DB_HOST', '127.0.0.1'),
-        (string)env('DB_USER', 'root'),
-        (string)env('DB_PASSWORD', ''),
-        (string)env('DB_NAME', 'oh_my_gracious'),
-        (int)env('DB_PORT', '3306')
-    );
+    $host = (string)env('DB_HOST', '127.0.0.1');
+    $user = (string)env('DB_USER', 'root');
+    $password = (string)env('DB_PASSWORD', '');
+    $database = (string)env('DB_NAME', 'oh_my_gracious');
+    $port = (int)env('DB_PORT', '3306');
+
+    if (filter_var(env('DB_SSL', 'false'), FILTER_VALIDATE_BOOLEAN)) {
+        $conn = mysqli_init();
+        if ($conn === false) {
+            throw new RuntimeException('Could not initialize MySQL connection.');
+        }
+        $conn->ssl_set(null, null, null, null, null);
+        $conn->real_connect($host, $user, $password, $database, $port, null, MYSQLI_CLIENT_SSL);
+    } else {
+        $conn = new mysqli($host, $user, $password, $database, $port);
+    }
+
     $conn->set_charset('utf8mb4');
     $conn->query("SET time_zone = '" . date('P') . "'");
 } catch (Throwable $e) {
