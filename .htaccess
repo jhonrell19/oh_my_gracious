@@ -1,4 +1,10 @@
 Options -Indexes
+
+# Keep the original login.html URL working and support /login
+# for browsers that cached the earlier permanent redirect.
+RewriteEngine On
+RewriteRule ^login/?$ login.html [END]
+
 <FilesMatch "(?i)(^\.|\.(sql|log|md|zip|bak|ini|lock|enc|env|pem|key)$|^composer\.json$|^BUILD_MANIFEST\.txt$|^INSTALL_FIRST\.txt$)">
     Require all denied
 </FilesMatch>
