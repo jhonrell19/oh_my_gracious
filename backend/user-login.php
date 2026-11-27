@@ -14,8 +14,13 @@ if (strlen($identifier)>190 || strlen($password)>1024) jsonResponse('error','Inv
 if ($identifier === '' || $password === '') jsonResponse('error', 'Please enter your email and password.', [], 422);
 $hash = hash('sha256', $identifier);
 require_once __DIR__.'/security.php';
-try {securityThrottle($conn,'password-account',$identifier,10);securityThrottle($conn,'password-ip',$ip,60);}
-catch(Throwable $e){jsonResponse('error','Too many attempts. Wait 15 minutes.',[],429);}
+try {
+    securityThrottle($conn,'password-account',$identifier,10);
+    securityThrottle($conn,'password-ip',$ip,60);
+} catch (Throwable $e) {
+    error_log('Login security throttle failed: ' . $e->getMessage());
+    jsonResponse('error','Too many attempts. Wait 15 minutes.',[],429);
+}
 
 $limit = $conn->prepare("SELECT COUNT(*) AS total FROM login_attempts WHERE identifier_hash=? AND ip_address=? AND was_successful=0 AND created_at >= (NOW() - INTERVAL 15 MINUTE)");
 $limit->bind_param('ss', $hash, $ip);
