@@ -23,8 +23,8 @@ RUN composer install --no-dev --prefer-dist --optimize-autoloader --no-interacti
 RUN sed -i 's/Listen 80/Listen 10000/' /etc/apache2/ports.conf \
     && sed -i 's/:80>/:10000>/' /etc/apache2/sites-available/000-default.conf
 
-RUN mkdir -p uploads/designs \
-    && chown -R www-data:www-data uploads
+RUN mkdir -p uploads/designs /tmp/omg-private \
+    && chown -R www-data:www-data uploads /tmp/omg-private
 
 EXPOSE 10000
 
