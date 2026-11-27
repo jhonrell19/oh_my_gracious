@@ -1,11 +1,4 @@
 Options -Indexes
-
-# Use a clean URL for the login page.
-RewriteEngine On
-RewriteCond %{THE_REQUEST} \s/+login\.html(?:[?\s]) [NC]
-RewriteRule ^login\.html$ /login [R=301,L]
-RewriteRule ^login/?$ login.html [END]
-
 <FilesMatch "(?i)(^\.|\.(sql|log|md|zip|bak|ini|lock|enc|env|pem|key)$|^composer\.json$|^BUILD_MANIFEST\.txt$|^INSTALL_FIRST\.txt$)">
     Require all denied
 </FilesMatch>
