@@ -32,8 +32,10 @@ $expected = [
     'user_security' => 4,
 ];
 
+$connected = false;
 try {
     $pdo = omgSupabasePdo();
+    $connected = true;
     if ($pdo->query('SELECT current_schema()')->fetchColumn() !==
         (string)env('SUPABASE_DB_SCHEMA', 'omg_staging')) {
         throw new RuntimeException('Target schema not accessible.');
@@ -64,7 +66,20 @@ try {
         : "FAIL Staging snapshot differs from export; do not switch Render.\n";
     exit($failed === 0 ? 0 : 2);
 } catch (Throwable $e) {
-    error_log('Supabase preflight: ' . $e->getMessage());
-    fwrite(STDERR, "FAIL Supabase connection or staging verification. Check your private credentials and TLS settings.\n");
+    // Classify failures without printing connection strings, user data, or secrets.
+    $state = (string)$e->getCode();
+    if (!$connected) {
+        $reason = match ($state) {
+            '28P01' => 'AUTHENTICATION_REJECTED',
+            '3D000' => 'DATABASE_NOT_FOUND',
+            '08006', '08001', '08004' => 'NETWORK_OR_HOST_UNAVAILABLE',
+            default => extension_loaded('pdo_pgsql') ? 'CONNECTION_OR_TLS_FAILURE' : 'PHP_DRIVER_MISSING',
+        };
+    } else {
+        $reason = str_contains($e->getMessage(), 'Target schema not accessible.')
+            ? 'STAGING_SCHEMA_NOT_FOUND'
+            : 'QUERY_OR_PRIVILEGE_FAILURE';
+    }
+    fwrite(STDERR, "PREFLIGHT_DIAGNOSIS=".$reason."\n");
     exit(1);
 }
