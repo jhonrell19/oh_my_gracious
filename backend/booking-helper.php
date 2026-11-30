@@ -6,7 +6,7 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/booking-schedule-rules.php';
 
-function loadServicesByIds(mysqli $conn, array $ids, bool $forUpdate=false): array
+function loadServicesByIds(mysqli|PgMysqliConnection $conn, array $ids, bool $forUpdate=false): array
 {
     $ids = array_values(array_unique(array_filter(array_map('intval', $ids), fn($id) => $id > 0)));
     if (!$ids) return [];
@@ -97,7 +97,7 @@ function bookingServiceSummary(array $services, array $quantities = []): string
     return implode(', ', $parts);
 }
 
-function validBookingDate(mysqli $conn, string $date): bool
+function validBookingDate(mysqli|PgMysqliConnection $conn, string $date): bool
 {
     $parsed = DateTime::createFromFormat('Y-m-d', $date);
     if (!$parsed || $parsed->format('Y-m-d') !== $date) return false;
@@ -114,7 +114,7 @@ function normalizeSlotTime(string $time): string
     return sprintf('%02d:%02d:00',$h,$min);
 }
 
-function bookingSlotTemplates(mysqli $conn, bool $activeOnly=true): array
+function bookingSlotTemplates(mysqli|PgMysqliConnection $conn, bool $activeOnly=true): array
 {
     $sql='SELECT id,slot_time,period,default_capacity,status,display_order FROM booking_time_slots';
     if($activeOnly)$sql.=" WHERE status='active'";
@@ -122,7 +122,7 @@ function bookingSlotTemplates(mysqli $conn, bool $activeOnly=true): array
     return $conn->query($sql)->fetch_all(MYSQLI_ASSOC);
 }
 
-function effectiveSlotRows(mysqli $conn, string $date): array
+function effectiveSlotRows(mysqli|PgMysqliConnection $conn, string $date): array
 {
     $stmt=$conn->prepare("SELECT t.id,t.slot_time,t.period,t.default_capacity,t.status template_status,t.display_order,
         COALESCE(i.capacity,t.default_capacity) capacity,
@@ -138,7 +138,7 @@ function effectiveSlotRows(mysqli $conn, string $date): array
 }
 
 /** The appointment grid is hourly; gaps (e.g. lunch) are not bookable. */
-function bookingSlotMinutes(mysqli $conn): int
+function bookingSlotMinutes(mysqli|PgMysqliConnection $conn): int
 {
     $slots = bookingSlotTemplates($conn, false);
     $minutes = [];
@@ -150,14 +150,14 @@ function bookingSlotMinutes(mysqli $conn): int
 }
 
 /** Every active slot touched by a service must be reserved; never span an inactive gap. */
-function occupiedSlotTimes(mysqli $conn, string $date, string $start, int $durationMinutes): array
+function occupiedSlotTimes(mysqli|PgMysqliConnection $conn, string $date, string $start, int $durationMinutes): array
 {
     $active=[];
     foreach (bookingSlotTemplates($conn, true) as $row) $active[]=$row['slot_time'];
     return coveredTimesForDuration($active, $start, $durationMinutes, bookingSlotMinutes($conn));
 }
 
-function candidateStartTimes(mysqli $conn, string $date, int $durationMinutes=60): array
+function candidateStartTimes(mysqli|PgMysqliConnection $conn, string $date, int $durationMinutes=60): array
 {
     $rows=effectiveSlotRows($conn,$date);$out=[];$lookup=[];
     $interval=bookingSlotMinutes($conn);
@@ -195,7 +195,7 @@ function candidateStartTimes(mysqli $conn, string $date, int $durationMinutes=60
     return $out;
 }
 
-function ensureInventoryRowForUpdate(mysqli $conn,string $date,string $time): array
+function ensureInventoryRowForUpdate(mysqli|PgMysqliConnection $conn,string $date,string $time): array
 {
     $time=normalizeSlotTime($time);
     if($time==='')throw new RuntimeException('Invalid time slot.');
@@ -211,7 +211,7 @@ function ensureInventoryRowForUpdate(mysqli $conn,string $date,string $time): ar
     return $row;
 }
 
-function reserveCapacitySlot(mysqli $conn,string $date,string $time,int $bookingId,int $durationMinutes=60): void
+function reserveCapacitySlot(mysqli|PgMysqliConnection $conn,string $date,string $time,int $bookingId,int $durationMinutes=60): void
 {
     $time=normalizeSlotTime($time);
     if($date===date('Y-m-d') && strtotime($date.' '.$time)<=time())throw new RuntimeException('That appointment time has already passed.');
@@ -229,7 +229,7 @@ function reserveCapacitySlot(mysqli $conn,string $date,string $time,int $booking
     }
 }
 
-function releaseBookingCapacity(mysqli $conn,int $bookingId): void
+function releaseBookingCapacity(mysqli|PgMysqliConnection $conn,int $bookingId): void
 {
     $s=$conn->prepare('SELECT slot_date,slot_time FROM booking_slots WHERE booking_id=? FOR UPDATE');
     $s->bind_param('i',$bookingId);$s->execute();$rows=$s->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -240,7 +240,7 @@ function releaseBookingCapacity(mysqli $conn,int $bookingId): void
     $d=$conn->prepare('DELETE FROM booking_slots WHERE booking_id=?');$d->bind_param('i',$bookingId);$d->execute();
 }
 
-function slotIsSelectable(mysqli $conn,string $date,string $time): bool
+function slotIsSelectable(mysqli|PgMysqliConnection $conn,string $date,string $time): bool
 {
     $needle=substr(normalizeSlotTime($time),0,5);
     foreach(candidateStartTimes($conn,$date) as $slot){if($slot['value']===$needle)return (bool)$slot['available'];}
@@ -248,13 +248,13 @@ function slotIsSelectable(mysqli $conn,string $date,string $time): bool
 }
 
 /** The default owner-controlled deadline is 15 minutes before start (Manila time). */
-function customerCancelDeadline(mysqli $conn,array $booking): int
+function customerCancelDeadline(mysqli|PgMysqliConnection $conn,array $booking): int
 {
     $minutes=max(0,min(10080,(int)getSetting($conn,'customer_cancel_cutoff_minutes','15')));
     $start=strtotime((string)$booking['booking_date'].' '.(string)$booking['booking_time']);
     return $start-$minutes*60;
 }
-function customerCanCancel(mysqli $conn,array $booking): bool
+function customerCanCancel(mysqli|PgMysqliConnection $conn,array $booking): bool
 {
     $minutes=max(0,min(10080,(int)getSetting($conn,'customer_cancel_cutoff_minutes','15')));
     return allowedCustomerCancellation($booking,$minutes,time());
