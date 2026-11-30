@@ -1,0 +1,20 @@
+name: PHP syntax and PostgreSQL compatibility
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show PHP version
+        run: php -v
+      - name: Check PHP syntax
+        shell: bash
+        run: |
+          find . -type d -name vendor -prune -o -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Validate database SQL translation and result behavior
+        run: php tests/pg-compatibility.php
