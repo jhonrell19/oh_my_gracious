@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';requireSuperAdmin();
-function amount(mysqli $c,string $sql){return (float)$c->query($sql)->fetch_assoc()['total'];}
+function amount(mysqli|PgMysqliConnection $c,string $sql){return (float)$c->query($sql)->fetch_assoc()['total'];}
 $today=amount($conn,"SELECT COALESCE(SUM(amount),0) total FROM payments WHERE status='Paid' AND DATE(paid_at)=CURDATE()");
 $week=amount($conn,"SELECT COALESCE(SUM(amount),0) total FROM payments WHERE status='Paid' AND YEARWEEK(paid_at,1)=YEARWEEK(CURDATE(),1)");
 $month=amount($conn,"SELECT COALESCE(SUM(amount),0) total FROM payments WHERE status='Paid' AND YEAR(paid_at)=YEAR(CURDATE()) AND MONTH(paid_at)=MONTH(CURDATE())");
