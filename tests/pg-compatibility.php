@@ -15,6 +15,9 @@ $cases = [
     ["SELECT b.*,p.method,GROUP_CONCAT(CONCAT(bi.service_name,IF(bi.quantity>1,CONCAT(' x',bi.quantity),'')) ORDER BY bi.id SEPARATOR ', ') services FROM bookings b LEFT JOIN payments p ON p.booking_id=b.id LEFT JOIN booking_items bi ON bi.booking_id=b.id GROUP BY b.id", 'GROUP BY b.id, p.id'],
     ["SELECT TIMESTAMPDIFF(SECOND,created_at,NOW()) age_seconds FROM payment_checkout_requests", 'EXTRACT(EPOCH FROM (NOW() - created_at))::integer'],
     ["INSERT INTO bookings(user_id,full_name) VALUES (?,?)", 'RETURNING id'],
+    ["SELECT COUNT(*) total FROM bookings WHERE booking_date=CURDATE()", "booking_date=CURRENT_DATE"],
+    ["SELECT COALESCE(SUM(amount),0) FROM payments WHERE YEARWEEK(paid_at,1)=YEARWEEK(CURDATE(),1)", "DATE_TRUNC('week', paid_at)"],
+    ["SELECT COALESCE(SUM(amount),0) FROM payments WHERE YEAR(paid_at)=YEAR(CURDATE()) AND MONTH(paid_at)=MONTH(CURDATE())", "DATE_TRUNC('month', paid_at)"],
 ];
 foreach ($cases as $i => [$sql, $expected]) {
     $translated = PgMysqliConnection::translateSql($sql);
