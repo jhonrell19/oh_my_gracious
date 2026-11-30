@@ -25,6 +25,19 @@ foreach ($cases as $i => [$sql, $expected]) {
         throw new RuntimeException("Translation assertion failed at case $i");
     }
 }
+$lockSql=PgMysqliConnection::translateSql("SELECT GET_LOCK('omg_payment_config',10) ok");
+if (!str_contains($lockSql,"hashtext('omg_payment_config')")) {
+    throw new RuntimeException('Literal PayMongo lock name was not preserved.');
+}
+$boundLockSql=PgMysqliConnection::translateSql('SELECT GET_LOCK(?,5) acquired');
+if (!str_contains($boundLockSql,'hashtext(?)') || str_contains($boundLockSql,'$1')) {
+    throw new RuntimeException('PDO lock placeholder was not preserved.');
+}
+$unlockSql=PgMysqliConnection::translateSql('SELECT RELEASE_LOCK(?)');
+if (!str_contains($unlockSql,'hashtext(?)') || str_contains($unlockSql,'$1')) {
+    throw new RuntimeException('PDO unlock placeholder was not preserved.');
+}
+
 $failed = false;
 try {
     PgMysqliConnection::translateSql('INSERT INTO mystery_table(x) VALUES (1) ON DUPLICATE KEY UPDATE x=VALUES(x)');
