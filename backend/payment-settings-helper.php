@@ -2,7 +2,16 @@
 declare(strict_types=1);
 require_once __DIR__.'/security.php';
 function paymentWebhookUrl(): string {
-    return 'https://that-trimming-versus.ngrok-free.dev/webhooks/paymongo.php';
+    // The public Render service must use its stable HTTPS webhook endpoint.
+    // A local ngrok URL can be supplied explicitly for development only.
+    if ((string)env('RENDER_EXTERNAL_URL', '') !== '') {
+        return rtrim((string)env('RENDER_EXTERNAL_URL'), '/') . '/webhooks/paymongo.php';
+    }
+    if (APP_ENV !== 'production') {
+        $localWebhook = trim((string)env('PAYMONGO_WEBHOOK_URL', ''));
+        if ($localWebhook !== '') return $localWebhook;
+    }
+    return appUrl('webhooks/paymongo.php');
 }
 function paymentConfigFingerprint(string $key, string $secret): string {
     return hash(
