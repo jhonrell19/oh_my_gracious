@@ -70,8 +70,8 @@ try {
             $link->bind_param('is', $userId, $providerId);
             try {
                 $link->execute();
-            } catch (mysqli_sql_exception $e) {
-                if ((int)$e->getCode() !== 1062) throw $e;
+            } catch (mysqli_sql_exception|PDOException $e) {
+                if (!in_array((string)$e->getCode(), ['1062', '23505'], true)) throw $e;
                 // A duplicate provider constraint means Google is already linked somewhere; never create another account.
                 $find = $conn->prepare("SELECT u.* FROM auth_identities ai JOIN users u ON u.id=ai.user_id WHERE ai.provider='google' AND ai.provider_user_id=? LIMIT 1");
                 $find->bind_param('s', $providerId);
@@ -108,7 +108,7 @@ try {
     $result = createLoginSession($user);
     if ($result['status'] === 'error') jsonResponse('error', $result['message'], [], 403);
     jsonResponse('success', 'Google sign-in successful.', ['redirect' => $result['redirect']]);
-} catch (mysqli_sql_exception $e) {
+} catch (mysqli_sql_exception|PDOException $e) {
     try { $conn->rollback(); } catch (Throwable $ignored) {}
     error_log('Google auth database error: ' . $e->getMessage());
     if ((int)$e->getCode() === 1062) jsonResponse('error', 'That Google account or email is already linked to an existing account. Please sign in instead.', [], 409);
