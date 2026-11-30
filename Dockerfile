@@ -6,7 +6,8 @@ RUN apt-get update && apt-get install -y \
     unzip \
     libcurl4-openssl-dev \
     libonig-dev \
-    && docker-php-ext-install mysqli curl mbstring \
+    libpq-dev \
+    && docker-php-ext-install mysqli curl mbstring pdo_pgsql \
     && a2enmod rewrite headers \
     && rm -rf /var/lib/apt/lists/*
 
