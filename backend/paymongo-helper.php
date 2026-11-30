@@ -13,7 +13,7 @@ function paymongoMethodTypes(): array
     return $methods;
 }
 
-function createPaymongoCheckoutForBooking(mysqli $conn, int $bookingId, int $userId): string
+function createPaymongoCheckoutForBooking(mysqli|PgMysqliConnection $conn, int $bookingId, int $userId): string
 {
     $l=$conn->query("SELECT GET_LOCK('omg_payment_config',10) ok")->fetch_assoc();
     if((int)$l['ok']!==1)throw new RuntimeException('Payment settings are busy. Try again shortly.');
@@ -23,7 +23,7 @@ function createPaymongoCheckoutForBooking(mysqli $conn, int $bookingId, int $use
         return createPaymongoCheckoutLocked($conn,$bookingId,$userId);
     } finally {$conn->query("SELECT RELEASE_LOCK('omg_payment_config')");}
 }
-function createPaymongoCheckoutLocked(mysqli $conn, int $bookingId, int $userId): string
+function createPaymongoCheckoutLocked(mysqli|PgMysqliConnection $conn, int $bookingId, int $userId): string
 {
     if (!paymongoEnabled()) throw new RuntimeException('Online payment is not configured.');
     // Serialize checkout calls across tabs and PHP workers, including the API request.
