@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/helpers.php';
-function securityRow(mysqli $conn,int $id): array {
+function securityRow(mysqli|PgMysqliConnection $conn,int $id): array {
     $s=$conn->prepare('INSERT IGNORE INTO user_security(user_id) VALUES (?)');$s->bind_param('i',$id);$s->execute();
     $s=$conn->prepare('SELECT * FROM user_security WHERE user_id=?');$s->bind_param('i',$id);$s->execute();return $s->get_result()->fetch_assoc();
 }
-function securityThrottle(mysqli $conn,string $purpose,string $identity,int $max=5): void {
+function securityThrottle(mysqli|PgMysqliConnection $conn,string $purpose,string $identity,int $max=5): void {
     $bucket=hash('sha256',$purpose.':'.$identity);
     // Serialize attempts, including simultaneous requests. Reserve before verification.
     $s=$conn->prepare('SELECT GET_LOCK(?,5) ok');$s->bind_param('s',$bucket);$s->execute();
@@ -16,7 +16,7 @@ function securityThrottle(mysqli $conn,string $purpose,string $identity,int $max
         $s=$conn->prepare('INSERT INTO security_attempts(bucket) VALUES (?)');$s->bind_param('s',$bucket);$s->execute();
     } finally {$s=$conn->prepare('SELECT RELEASE_LOCK(?)');$s->bind_param('s',$bucket);$s->execute();}
 }
-function clearSecurityThrottle(mysqli $conn,string $purpose,string $identity): void {
+function clearSecurityThrottle(mysqli|PgMysqliConnection $conn,string $purpose,string $identity): void {
     $b=hash('sha256',$purpose.':'.$identity);$s=$conn->prepare('DELETE FROM security_attempts WHERE bucket=?');$s->bind_param('s',$b);$s->execute();
 }
 function base32Encode(string $raw): string {
@@ -36,7 +36,7 @@ function matchingTotpStep(string $secret,string $code,int $last=-1,?int $time=nu
     for($step=$now-1;$step<=$now+1;$step++)if($step>$last&&hash_equals(totpCode($secret,$step),$code))return $step;
     return null;
 }
-function verifySecondFactor(mysqli $conn,int $id,string $code): bool {
+function verifySecondFactor(mysqli|PgMysqliConnection $conn,int $id,string $code): bool {
     securityThrottle($conn,'mfa',(string)$id);
     $conn->begin_transaction();
     try {
@@ -53,7 +53,7 @@ function verifySecondFactor(mysqli $conn,int $id,string $code): bool {
         $conn->commit();if($valid)clearSecurityThrottle($conn,'mfa',(string)$id);return $valid;
     }catch(Throwable $e){$conn->rollback();throw $e;}
 }
-function confirmPassword(mysqli $conn,int $id,string $password): void {
+function confirmPassword(mysqli|PgMysqliConnection $conn,int $id,string $password): void {
     securityThrottle($conn,'reauth',(string)$id);
     $s=$conn->prepare('SELECT password_hash FROM users WHERE id=?');$s->bind_param('i',$id);$s->execute();$u=$s->get_result()->fetch_assoc();
     if(!$u || !password_verify($password,$u['password_hash']??''))throw new RuntimeException('Current password is incorrect.');
