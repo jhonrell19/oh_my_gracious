@@ -1,7 +1,7 @@
 let authConfig = { csrf_token: '', google_enabled: false, google_client_id: '' };
 
 const $ = (id) => document.getElementById(id);
-function showMessage(message, type='error', link=null){const box=$('authMessage');box.className='alert '+type;box.innerHTML='';box.append(document.createTextNode(message));if(link){const a=document.createElement('a');a.href=link;a.textContent=' Open link';a.className='alert-link';box.appendChild(a);}}
+function showMessage(message, type='error'){const box=$('authMessage');box.className='alert '+type;box.textContent=message;}
 function hideMessage(){const box=$('authMessage');box.className='alert hidden';box.textContent='';}
 function showRegister(){hideMessage();$('formTitle').textContent='Create Your Account';$('formSubtitle').textContent='Register with email or Google';$('loginForm').classList.add('hidden');$('registerForm').classList.remove('hidden');}
 function showLogin(){hideMessage();$('formTitle').textContent='Welcome Back';$('formSubtitle').textContent='Sign in to continue';$('registerForm').classList.add('hidden');$('loginForm').classList.remove('hidden');}
@@ -40,7 +40,39 @@ async function registerUser(){
   if(!$('registerConsent').checked)return showMessage('Please confirm the privacy/account terms.');
   const fd=withCsrf(new FormData());
   [['first_name',first],['last_name',last],['email',email],['phone_number',phone],['password',pw],['confirm_password',cp],['date_of_birth',$('registerDob').value],['nail_preferences',$('registerNailPreferences').value.trim()],['allergy_notes',$('registerAllergies').value.trim()]].forEach(([k,v])=>fd.append(k,v));
-  try{const d=await jsonPost('backend/register.php',fd);if(d.status==='success')showMessage(d.message,'success',d.verification_url||null);else showMessage(d.message);}catch(e){showMessage(e.message);}
+  try {
+    const d = await jsonPost('backend/register.php',fd);
+    if (d.status === 'success') {
+      showMessage(d.message + ' Check your inbox or spam folder. If you do not receive it, use Resend verification email below.', 'success');
+    } else if (d.message && d.message.includes('An account already exists')) {
+      showMessage(d.message + ' If you registered before but have not verified your email, use Resend verification email below. Use the email address from that account.');
+    } else {
+      showMessage(d.message);
+    }
+  } catch (e) { showMessage(e.message); }
+}
+
+async function resendRegistrationEmail(){
+  hideMessage();
+  const email = $('registerEmail').value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return showMessage('Enter your registered email address above before resending.');
+  }
+  const button = $('resendRegisterVerification');
+  button.disabled = true;
+  const originalLabel = button.textContent;
+  button.textContent = 'Sending...';
+  try {
+    const fd = withCsrf(new FormData());
+    fd.append('email', email);
+    const d = await jsonPost('backend/resend-verification.php', fd);
+    showMessage(d.message, d.status === 'success' ? 'success' : 'error');
+  } catch (e) {
+    showMessage(e.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = originalLabel;
+  }
 }
 
 function installRegistrationInputGuards(){
@@ -94,6 +126,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   $('showLoginBtn').addEventListener('click',showLogin);
   $('loginButton').addEventListener('click',userLogin);
   $('registerButton').addEventListener('click',registerUser);
+  $('resendRegisterVerification').addEventListener('click',resendRegistrationEmail);
   installRegistrationInputGuards();
   installPasswordEyeButtons();
   const params=new URLSearchParams(location.search);if(params.get('verified')==='1')showMessage('Email verified. You can sign in now.','success');
