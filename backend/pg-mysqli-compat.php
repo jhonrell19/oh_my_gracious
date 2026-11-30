@@ -64,6 +64,9 @@ final class PgMysqliConnection {
         $sql=preg_replace_callback('/"((?:[^"\\\\]|\\\\.)*)"/',static function(array $m): string{return "'".str_replace("'","''",stripcslashes($m[1]))."'";},$sql);
         $sql=str_replace(chr(96),'"',$sql);
         $sql=preg_replace('/\bIFNULL\s*\(/i','COALESCE(',$sql);
+        $sql=preg_replace('/\bCURDATE\s*\(\s*\)/i','CURRENT_DATE',$sql);
+        $sql=preg_replace("/YEARWEEK\(paid_at\s*,\s*1\)\s*=\s*YEARWEEK\(CURRENT_DATE\s*,\s*1\)/i","DATE_TRUNC('week', paid_at) = DATE_TRUNC('week', CURRENT_DATE::timestamp)",$sql);
+        $sql=preg_replace("/YEAR\(paid_at\)\s*=\s*YEAR\(CURRENT_DATE\)\s+AND\s+MONTH\(paid_at\)\s*=\s*MONTH\(CURRENT_DATE\)/i","DATE_TRUNC('month', paid_at) = DATE_TRUNC('month', CURRENT_DATE::timestamp)",$sql);
         $sql=preg_replace('/\bNOW\(\)\s*-\s*INTERVAL\s+(\d+)\s+MINUTE\b/i',"NOW() - INTERVAL '$1 minutes'",$sql);
         $sql=preg_replace('/\bTIMESTAMPDIFF\(\s*SECOND\s*,\s*created_at\s*,\s*NOW\(\)\s*\)/i','EXTRACT(EPOCH FROM (NOW() - created_at))::integer',$sql);
         $sql=preg_replace('/\bGET_LOCK\(\s*(\?|\'[^\']*\')\s*,\s*\d+\s*\)/i','(pg_try_advisory_lock(hashtext($1)))::integer',$sql);
@@ -89,7 +92,7 @@ final class PgMysqliConnection {
             'saved_designs','security_attempts','services','technicians','users',
             'notifications','password_reset_tokens'
         ],true)&&!preg_match('/\bRETURNING\b/i',$sql))$sql=rtrim($sql,'; ').' RETURNING id';
-        foreach(['GROUP_CONCAT(','GET_LOCK(','RELEASE_LOCK(','INSERT IGNORE','ON DUPLICATE KEY','TIMESTAMPDIFF('] as $bad)
+        foreach(['GROUP_CONCAT(','GET_LOCK(','RELEASE_LOCK(','INSERT IGNORE','ON DUPLICATE KEY','TIMESTAMPDIFF(','CURDATE(','YEARWEEK(','YEAR(','MONTH('] as $bad)
             if(stripos($sql,$bad)!==false)throw new RuntimeException('Untranslated MySQL construct: '.$bad);
         return $sql;
     }
