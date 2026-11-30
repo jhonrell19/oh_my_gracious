@@ -111,7 +111,7 @@ try {
 } catch (mysqli_sql_exception|PDOException $e) {
     try { $conn->rollback(); } catch (Throwable $ignored) {}
     error_log('Google auth database error: ' . $e->getMessage());
-    if ((int)$e->getCode() === 1062) jsonResponse('error', 'That Google account or email is already linked to an existing account. Please sign in instead.', [], 409);
+    if (in_array((string)$e->getCode(), ['1062', '23505'], true)) jsonResponse('error', 'That Google account or email is already linked to an existing account. Please sign in instead.', [], 409);
     jsonResponse('error', 'Google sign-in could not be completed.', [], 500);
 } catch (Throwable $e) {
     try { $conn->rollback(); } catch (Throwable $ignored) {}
