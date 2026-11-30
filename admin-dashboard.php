@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';requireRegularAdmin();
 $today=date('Y-m-d');
-function countQuery(mysqli $conn,string $sql):int{return (int)$conn->query($sql)->fetch_assoc()['total'];}
+function countQuery(mysqli|PgMysqliConnection $conn,string $sql):int{return (int)$conn->query($sql)->fetch_assoc()['total'];}
 $totalToday=countQuery($conn,"SELECT COUNT(*) total FROM bookings WHERE booking_date=CURDATE()");
 $pending=countQuery($conn,"SELECT COUNT(*) total FROM bookings WHERE status='Pending'");
 $approvedToday=countQuery($conn,"SELECT COUNT(*) total FROM bookings WHERE booking_date=CURDATE() AND status='Approved'");
