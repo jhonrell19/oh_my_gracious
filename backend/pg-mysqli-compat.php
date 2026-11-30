@@ -69,8 +69,12 @@ final class PgMysqliConnection {
         $sql=preg_replace("/YEAR\(paid_at\)\s*=\s*YEAR\(CURRENT_DATE\)\s+AND\s+MONTH\(paid_at\)\s*=\s*MONTH\(CURRENT_DATE\)/i","DATE_TRUNC('month', paid_at) = DATE_TRUNC('month', CURRENT_DATE::timestamp)",$sql);
         $sql=preg_replace('/\bNOW\(\)\s*-\s*INTERVAL\s+(\d+)\s+MINUTE\b/i',"NOW() - INTERVAL '$1 minutes'",$sql);
         $sql=preg_replace('/\bTIMESTAMPDIFF\(\s*SECOND\s*,\s*created_at\s*,\s*NOW\(\)\s*\)/i','EXTRACT(EPOCH FROM (NOW() - created_at))::integer',$sql);
-        $sql=preg_replace('/\bGET_LOCK\(\s*(\?|\'[^\']*\')\s*,\s*\d+\s*\)/i','(pg_try_advisory_lock(hashtext($1)))::integer',$sql);
-        $sql=preg_replace('/\bRELEASE_LOCK\(\s*(\?|\'[^\']*\')\s*\)/i','(pg_advisory_unlock(hashtext($1)))::integer',$sql);
+        // Preserve PDO's '?' placeholders in named advisory locks. $1 would be
+        // interpreted as a PostgreSQL parameter without the matching PDO binding.
+        $sql=preg_replace_callback('/\bGET_LOCK\(\s*(\?|\'[^\']*\')\s*,\s*\d+\s*\)/i',
+            static fn(array $m): string => '(pg_try_advisory_lock(hashtext('.$m[1].')))::integer', $sql);
+        $sql=preg_replace_callback('/\bRELEASE_LOCK\(\s*(\?|\'[^\']*\')\s*\)/i',
+            static fn(array $m): string => '(pg_advisory_unlock(hashtext('.$m[1].')))::integer', $sql);
         $sql=preg_replace("/GROUP_CONCAT\(CONCAT\(bi\.service_name,IF\(bi\.quantity\s*>\s*1,CONCAT\(' x',bi\.quantity\),''\)\) ORDER BY bi\.id SEPARATOR ', '\)/i","STRING_AGG(bi.service_name || CASE WHEN bi.quantity > 1 THEN ' x' || bi.quantity::text ELSE '' END, ', ' ORDER BY bi.id)",$sql);
         $sql=preg_replace("/GROUP_CONCAT\(bi\.service_id ORDER BY bi\.id\)/i","STRING_AGG(bi.service_id::text, ',' ORDER BY bi.id)",$sql);
         $sql=preg_replace("/GROUP_CONCAT\(bi\.service_name ORDER BY bi\.id SEPARATOR ', '\)/i","STRING_AGG(bi.service_name, ', ' ORDER BY bi.id)",$sql);
