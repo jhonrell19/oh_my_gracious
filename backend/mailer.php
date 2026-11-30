@@ -1,8 +1,64 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/config.php';
+
+/**
+ * Render Free blocks normal SMTP ports. If BREVO_API_KEY is configured,
+ * send verification links via Brevo's HTTPS transactional-email endpoint.
+ * Keep the SMTP path intact for local XAMPP installations.
+ */
+function sendAppMailBrevo(string $to, string $subject, string $body): bool
+{
+    try {
+        $sender = (string)env('MAIL_FROM', '');
+        if (!filter_var($to, FILTER_VALIDATE_EMAIL) || !filter_var($sender, FILTER_VALIDATE_EMAIL)) {
+            throw new RuntimeException('Invalid mail address.');
+        }
+        $data = json_encode([
+            'sender' => [
+                'name' => (string)env('MAIL_FROM_NAME', 'Oh My Gracious'),
+                'email' => $sender,
+            ],
+            'to' => [['email' => $to]],
+            'subject' => $subject,
+            'textContent' => $body,
+        ], JSON_THROW_ON_ERROR);
+        $curl = curl_init('https://api.brevo.com/v3/smtp/email');
+        if (!$curl) throw new RuntimeException('Could not initialize HTTP email transport.');
+        try {
+            curl_setopt_array($curl, [
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => $data,
+                CURLOPT_HTTPHEADER => [
+                    'accept: application/json',
+                    'content-type: application/json',
+                    'api-key: ' . (string)env('BREVO_API_KEY', ''),
+                ],
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 8,
+                CURLOPT_TIMEOUT => 20,
+                CURLOPT_FOLLOWLOCATION => false,
+            ]);
+            $response = curl_exec($curl);
+            $code = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+            if ($response === false || $code < 200 || $code >= 300) {
+                // Never log verification links, provider response bodies, addresses, or API keys.
+                error_log('Brevo transactional-email API rejected delivery, HTTP status ' . $code);
+                return false;
+            }
+            return true;
+        } finally {
+            curl_close($curl);
+        }
+    } catch (Throwable $e) {
+        error_log('Brevo transactional-email API unavailable.');
+        return false;
+    }
+}
+
 function sendAppMail(string $to, string $subject, string $body): bool
 {
+    if ((string)env('BREVO_API_KEY', '') !== '') return sendAppMailBrevo($to, $subject, $body);
     try {
         require_once dirname(__DIR__) . '/vendor/autoload.php';
         $mail = new PHPMailer\PHPMailer\PHPMailer(true);
