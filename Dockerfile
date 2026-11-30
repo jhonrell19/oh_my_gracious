@@ -29,4 +29,4 @@ RUN mkdir -p uploads/designs /tmp/omg-private \
 
 EXPOSE 10000
 
-CMD ["apache2-foreground"]
+CMD ["/bin/sh", "/var/www/html/deploy/render-entrypoint.sh"]
