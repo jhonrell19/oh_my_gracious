@@ -7,6 +7,7 @@ if [ -n "${SUPABASE_DB_HOST:-}" ] && [ -n "${SUPABASE_DB_USER:-}" ] && [ -n "${S
         echo '[OMG SUPABASE PREFLIGHT] PASS: Staging PostgreSQL is reachable and snapshot counts match.'
     else
         echo '[OMG SUPABASE PREFLIGHT] FAIL: PostgreSQL connection or snapshot check failed. Do not enable DB_DRIVER=pgsql.'
+        grep '^PREFLIGHT_DIAGNOSIS=' /tmp/omg-supabase-preflight.log | head -n 1 || true
     fi
 else
     echo '[OMG SUPABASE PREFLIGHT] SKIP: Supabase configuration not supplied.'
