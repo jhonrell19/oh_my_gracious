@@ -46,5 +46,7 @@ function omgSupabasePdo(): PDO
 
     // The imported schema is private and is not exposed through Supabase's API.
     $pdo->exec('SET search_path TO "' . $schema . '", pg_catalog');
+    // Match the salon booking calendar's Manila-local date/time expectations.
+    $pdo->exec("SET TIME ZONE 'Asia/Manila'");
     return $pdo;
 }
