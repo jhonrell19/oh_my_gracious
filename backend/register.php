@@ -80,16 +80,12 @@ try {
     $conn->commit();
 
     $verificationUrl = appUrl('backend/verify-email.php?token=' . urlencode($rawToken));
-    $extra = [];
-    if (APP_ENV !== 'production') $extra['verification_url'] = $verificationUrl;
-    else {
-        $subject = 'Verify your Oh My Gracious account';
-        $message = "Welcome to Oh My Gracious. Verify your account here:\n\n" . $verificationUrl;
-        if (!sendAppMail($email, $subject, $message)) {
-            jsonResponse('error', 'Account created, but the verification email could not be sent. Please use Resend Verification or contact the salon.', [], 503);
-        }
+    $subject = 'Verify your Oh My Gracious account';
+    $message = "Welcome to Oh My Gracious. Verify your account here:\n\n" . $verificationUrl;
+    if (!sendAppMail($email, $subject, $message)) {
+        jsonResponse('error', 'Account created, but the verification email could not be sent. Please use Resend Verification or contact the salon.', [], 503);
     }
-    jsonResponse('success', 'Account created. Please verify your email before signing in.', $extra);
+    jsonResponse('success', 'Account created. Check your email to verify your account before signing in.');
 } catch (Throwable $e) {
     $conn->rollback();
     error_log('Registration error: ' . $e->getMessage());
