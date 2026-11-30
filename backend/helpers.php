@@ -75,7 +75,7 @@ function createLoginSession(array $user): array
     return ['status' => 'success', 'redirect' => $redirect];
 }
 
-function getSetting(mysqli $conn, string $key, string $default = ''): string
+function getSetting(mysqli|PgMysqliConnection $conn, string $key, string $default = ''): string
 {
     $stmt = $conn->prepare('SELECT setting_value FROM system_settings WHERE setting_key = ? LIMIT 1');
     $stmt->bind_param('s', $key);
@@ -84,14 +84,14 @@ function getSetting(mysqli $conn, string $key, string $default = ''): string
     return $row ? (string)$row['setting_value'] : $default;
 }
 
-function setSetting(mysqli $conn, string $key, string $value, ?int $userId = null): void
+function setSetting(mysqli|PgMysqliConnection $conn, string $key, string $value, ?int $userId = null): void
 {
     $stmt = $conn->prepare('INSERT INTO system_settings (setting_key, setting_value, updated_by) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_by = VALUES(updated_by)');
     $stmt->bind_param('ssi', $key, $value, $userId);
     $stmt->execute();
 }
 
-function audit(mysqli $conn, string $action, ?string $entityType = null, ?int $entityId = null, array $details = []): void
+function audit(mysqli|PgMysqliConnection $conn, string $action, ?string $entityType = null, ?int $entityId = null, array $details = []): void
 {
     $actor = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null;
     $json = $details ? json_encode($details, JSON_UNESCAPED_SLASHES) : null;
