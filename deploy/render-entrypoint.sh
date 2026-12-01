@@ -2,6 +2,16 @@
 # Render Free has no interactive shell: perform read-only Supabase connectivity
 # verification when configured, then always launch Apache unchanged.
 # Never print database credentials, SQL data, or personally identifiable information.
+# Ensure the explicitly configured temporary payment storage exists at runtime.
+# Render Free's filesystem is ephemeral: do not rely on files here across redeploys.
+# Never create arbitrary paths from user-controlled environment values.
+if [ "${PRIVATE_STORAGE_DIR:-}" = "/tmp/omg-private" ]; then
+    mkdir -p /tmp/omg-private
+    chown www-data:www-data /tmp/omg-private
+    chmod 700 /tmp/omg-private
+    echo '[OMG PAYMENT STORAGE] Temporary private directory ready (not persistent).'
+fi
+
 if [ -n "${SUPABASE_DB_HOST:-}" ] && [ -n "${SUPABASE_DB_USER:-}" ] && [ -n "${SUPABASE_DB_PASSWORD:-}" ]; then
     if php /var/www/html/backend/pg-preflight.php > /tmp/omg-supabase-preflight.log 2>&1; then
         echo '[OMG SUPABASE PREFLIGHT] PASS: Staging PostgreSQL is reachable and snapshot counts match.'
