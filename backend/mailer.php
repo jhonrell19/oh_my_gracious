@@ -105,8 +105,69 @@ function sendAppMailResend(string $to, string $subject, string $body): bool
     }
 }
 
+/**
+ * Optional zero-domain sender for low-volume demos using Google Apps Script.
+ * Shared secret must exist only in Render and Apps Script project properties.
+ */
+function sendAppMailGoogleScript(string $to, string $subject, string $body): bool
+{
+    try {
+        $url = (string)env('GOOGLE_SCRIPT_MAIL_URL', '');
+        $secret = (string)env('GOOGLE_SCRIPT_MAIL_SECRET', '');
+        $parts = parse_url($url);
+        if ($secret === '' || strlen($secret) < 32 || !filter_var($to, FILTER_VALIDATE_EMAIL)
+            || !is_array($parts) || ($parts['scheme'] ?? '') !== 'https'
+            || ($parts['host'] ?? '') !== 'script.google.com'
+            || !str_starts_with((string)($parts['path'] ?? ''), '/macros/s/')) {
+            error_log('Google Script mail configuration invalid.');
+            return false;
+        }
+        $data = json_encode([
+            'secret' => $secret,
+            'to' => $to,
+            'subject' => $subject,
+            'body' => $body,
+        ], JSON_THROW_ON_ERROR);
+        $curl = curl_init($url);
+        if ($curl === false) throw new RuntimeException('cURL initialization failed.');
+        try {
+            curl_setopt_array($curl, [
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => $data,
+                CURLOPT_HTTPHEADER => ['Content-Type: text/plain; charset=utf-8'],
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 8,
+                CURLOPT_TIMEOUT => 25,
+                // Google ContentService responses redirect to googleusercontent.com.
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_MAXREDIRS => 3,
+                CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+                CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+            ]);
+            $response = curl_exec($curl);
+            $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+            $effective = (string)curl_getinfo($curl, CURLINFO_EFFECTIVE_URL);
+            $host = strtolower((string)(parse_url($effective, PHP_URL_HOST) ?: ''));
+            if ($response === false || $status < 200 || $status >= 300
+                || !in_array($host, ['script.google.com', 'script.googleusercontent.com'], true)) {
+                error_log('Google Script mail request failed, HTTP ' . $status);
+                return false;
+            }
+            $result = json_decode((string)$response, true);
+            return is_array($result) && ($result['ok'] ?? false) === true;
+        } finally {
+            curl_close($curl);
+        }
+    } catch (Throwable $e) {
+        // Do not log token, destination, email content or API response.
+        error_log('Google Script mail transport failed.');
+        return false;
+    }
+}
+
 function sendAppMail(string $to, string $subject, string $body): bool
 {
+    if ((string)env('GOOGLE_SCRIPT_MAIL_URL', '') !== '') return sendAppMailGoogleScript($to, $subject, $body);
     if ((string)env('RESEND_API_KEY', '') !== '') return sendAppMailResend($to, $subject, $body);
     if ((string)env('BREVO_API_KEY', '') !== '') return sendAppMailBrevo($to, $subject, $body);
     try {
