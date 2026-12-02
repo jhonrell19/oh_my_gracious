@@ -34,10 +34,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $priceMax = $priceMaxRaw === '' ? null : (float)$priceMaxRaw;
         }
 
-        if ($name === '' || $category === '' || $price < 0) {
+        if ($name === '' || mb_strlen($name)>160 || $category === '' || !is_finite($price) || $price < 0 || $duration > 720) {
             $message = 'Enter a valid category, service name, and price.';
             $type = 'error';
-        } elseif ($pricingType === 'range' && ($priceMax === null || $priceMax < $price)) {
+        } elseif ($pricingType === 'per_nail' && !preg_match('/nail|manicure|pedicure/i',$category.' '.$name)) {
+            $message='Per-nail pricing is only available for nail services.';$type='error';
+        } elseif ($pricingType === 'range' && ($priceMax === null || !is_finite($priceMax) || $priceMax < $price)) {
             $message = 'Range-priced services need a maximum price equal to or higher than the starting price.';
             $type = 'error';
         } else {
@@ -99,9 +101,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$services = $conn->query(
-    'SELECT * FROM services ORDER BY category,display_order,service_name'
-);
+$search=trim((string)($_GET['q']??''));
+$serviceQuery=$conn->prepare('SELECT * FROM services WHERE LOWER(service_name) LIKE ? OR LOWER(category) LIKE ? OR LOWER(description) LIKE ? ORDER BY category,display_order,service_name');
+$like='%'.mb_strtolower($search).'%';$serviceQuery->bind_param('sss',$like,$like,$like);$serviceQuery->execute();$services=$serviceQuery->get_result();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -112,19 +114,7 @@ $services = $conn->query(
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<header class="navbar">
-    <div class="logo"><img src="assets/oh-my-gracious-logo.png" class="salon-logo-image" alt="" loading="eager"><span class="salon-brand-title">Oh My Gracious<small>Owner Console</small></span></div>
-    <nav>
-        <a href="super-admin-dashboard.php">Dashboard</a>
-        <a href="revenue-reports.php">Revenue</a>
-        <a class="active" href="services-management.php">Services</a>
-        <a href="technician-management.php">Technicians</a>
-        <a href="admin-management.php">Staff Admins</a>
-        <a href="system-settings.php">Settings</a>
-        <a href="audit-logs.php">Activity</a>
-        <a href="payment-settings.php">Payments</a><a href="staff-security.php">Security</a><a href="logout.php" class="logout-btn">Logout</a>
-    </nav>
-</header>
+<?php require __DIR__.'/includes/owner-nav.php'; ?>
 
 <main class="page-wrap">
     <div class="page-heading">
@@ -139,8 +129,8 @@ $services = $conn->query(
         <div class="alert <?=$type?>"><?=h($message)?></div>
     <?php endif; ?>
 
-    <section class="panel">
-        <h2>Add Service</h2>
+<button class="btn primary" type="button" onclick="document.getElementById('addServiceDialog').showModal()">Add Service</button>
+    <dialog id="addServiceDialog" aria-labelledby="addServiceTitle"><h2 id="addServiceTitle">Add Service</h2><button type="button" class="btn secondary" onclick="this.closest('dialog').close()">Close</button>
         <form method="POST" class="form-grid four">
             <?=csrfInput()?>
             <input type="hidden" name="action" value="save">
@@ -197,12 +187,12 @@ $services = $conn->query(
                 <button class="btn primary">Add Service</button>
             </div>
         </form>
-    </section>
+    </dialog>
 
     <section class="panel">
         <div class="section-heading">
             <div>
-                <h2>Current Services</h2>
+                <h2>Current Services</h2><form method="get"><label>Search services<input name="q" value="<?=h($search)?>" placeholder="Service or category"></label><button class="btn secondary">Search</button></form>
                 <p>Changing a price here updates future bookings only. Existing booking items keep the price that was recorded when the appointment was created.</p>
             </div>
         </div>
@@ -218,7 +208,7 @@ $services = $conn->query(
                     <th>Price</th>
                     <th>Max</th>
                     <th>Est. Time</th>
-                    <th>Catalog</th>
+                    <th class="hidden">Catalog</th>
                     <th>Booking Availability</th>
                     <th>Update</th>
                 </tr>
@@ -240,7 +230,7 @@ $services = $conn->query(
                         <td><input form="<?=$formId?>" name="price" type="number" min="0" step="0.01" value="<?=h($s['price'])?>"></td>
                         <td><input form="<?=$formId?>" name="price_max" type="number" min="0" step="0.01" value="<?=h((string)($s['price_max'] ?? ''))?>" placeholder="—"></td>
                         <td><input form="<?=$formId?>" name="duration_minutes" type="number" min="0" step="15" value="<?= (int)$s['duration_minutes']?>"></td>
-                        <td>
+                        <td class="hidden">
                             <select form="<?=$formId?>" name="status">
                                 <option value="active" <?=$s['status'] === 'active' ? 'selected' : ''?>>Active</option>
                                 <option value="inactive" <?=$s['status'] === 'inactive' ? 'selected' : ''?>>Inactive</option>

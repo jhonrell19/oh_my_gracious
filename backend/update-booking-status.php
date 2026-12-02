@@ -1,11 +1,11 @@
 <?php
 
 declare(strict_types=1);
-require_once __DIR__.'/authorization.php';require_once __DIR__.'/csrf.php';require_once __DIR__.'/booking-helper.php';require_once __DIR__.'/notification-helper.php';requireRegularAdmin();verifyCsrf();
-$id=(int)($_POST['booking_id']??0);$action=(string)($_POST['action']??'');$allowed=['approve','reject','check_in','complete','mark_paid','cancel','no_show'];
+require_once __DIR__.'/authorization.php';require_once __DIR__.'/csrf.php';require_once __DIR__.'/booking-helper.php';require_once __DIR__.'/notification-helper.php';require_once __DIR__.'/faculty.php';requireSalonStaff();verifyCsrf();
+$id=(int)($_POST['booking_id']??0);$action=(string)($_POST['action']??'');$allowed=['approve','reject','check_in','complete','mark_paid','cancel','no_show','assign'];
 if($id<=0||!in_array($action,$allowed,true))redirectTo('admin-bookings.php?error='.urlencode('Invalid action.'));
 try{
-    $conn->begin_transaction();$s=$conn->prepare('SELECT b.id,b.user_id,b.status,b.booking_date,b.booking_time,b.payment_status FROM bookings b WHERE b.id=? FOR UPDATE');$s->bind_param('i',$id);$s->execute();$b=$s->get_result()->fetch_assoc();if(!$b){$conn->rollback();redirectTo('admin-bookings.php?error='.urlencode('Booking not found.'));}
+    $conn->begin_transaction();$s=$conn->prepare('SELECT b.id,b.user_id,b.status,b.booking_date,b.booking_time,b.payment_status,b.total_duration_minutes FROM bookings b WHERE b.id=? FOR UPDATE');$s->bind_param('i',$id);$s->execute();$b=$s->get_result()->fetch_assoc();if(!$b){$conn->rollback();redirectTo('admin-bookings.php?error='.urlencode('Booking not found.'));}
     if ($action === 'mark_paid') {
         $p = $conn->prepare('SELECT gateway FROM payments WHERE booking_id=? FOR UPDATE');
         $p->bind_param('i', $id); $p->execute();
@@ -30,6 +30,13 @@ try{
     if(in_array($action,['reject','cancel'],true)&&$b['payment_status']==='Paid'){
         $conn->rollback();redirectTo('admin-bookings.php?error='.urlencode('Paid appointments cannot be rejected or cancelled until payment/refund handling is resolved.'));
     }
+    if($action==='assign'||($action==='approve'&&technicianSchedulingEnabled($conn))){
+        if(!facultyReady($conn))throw new RuntimeException('Schedule setup is not available yet.');
+        $tech=(int)($_POST['technician_id']??0);
+        if(!$tech)throw new RuntimeException('Select a technician before approval.');
+        assignTechnician($conn,$id,$tech,$b['booking_date'],$b['booking_time'],max(60,(int)$b['total_duration_minutes']));
+    }
+    if($action==='assign'){if(!in_array($b['status'],['Pending','Approved','Checked-in'],true))throw new RuntimeException('Appointment is no longer assignable.');audit($conn,'technician_assigned','booking',$id);$conn->commit();redirectTo('admin-bookings.php?updated=1');}
     switch($action){
         case 'approve':$u=$conn->prepare("UPDATE bookings SET status='Approved',approved_by=? WHERE id=? AND status='Pending'");$u->bind_param('ii',$uid,$id);break;
         case 'reject':$u=$conn->prepare("UPDATE bookings SET status='Rejected' WHERE id=? AND status IN ('Pending','Approved')");$u->bind_param('i',$id);$release=true;break;

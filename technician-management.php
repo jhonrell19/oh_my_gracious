@@ -3,6 +3,7 @@ require_once __DIR__.'/backend/authorization.php';
 require_once __DIR__.'/backend/db.php';
 require_once __DIR__.'/backend/csrf.php';
 
+require_once __DIR__.'/backend/faculty.php';
 requireSuperAdmin();
 
 $message = '';
@@ -24,7 +25,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ? (string)($_POST['status'] ?? 'active')
             : 'active';
 
-        if ($name === '') {
+        $conn->begin_transaction();
+        if($id>0)facultyQuery($conn,'SELECT id FROM technicians WHERE id=? FOR UPDATE',[$id]);
+        $hasAssignments=$id>0&&facultyReady($conn)?facultyQuery($conn,"SELECT b.id FROM technician_assignments a JOIN bookings b ON b.id=a.booking_id WHERE a.technician_id=? AND b.status IN ('Pending','Approved','Checked-in') AND b.booking_date>=?",[$id,date('Y-m-d')]):[];
+        if($status==='inactive'&&$hasAssignments){$message='Reschedule or reassign reserved appointments before deactivating this technician.';$type='error';}
+        elseif ($name === '') {
             $message = 'Technician name is required.';
             $type = 'error';
         } elseif (!in_array($special, $specializations, true)) {
@@ -66,6 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $message = 'Technician saved.';
         }
+        $conn->commit();
     }
 }
 
@@ -84,35 +90,9 @@ $techs = $conn->query(
 </head>
 <body>
 
-<header class="navbar">
-    <div class="logo">
-        <img
-            src="assets/oh-my-gracious-logo.png"
-            class="salon-logo-image"
-            alt=""
-            loading="eager"
-        >
-        <span class="salon-brand-title">
-            Oh My Gracious
-            <small>Owner Console</small>
-        </span>
-    </div>
+<?php require __DIR__.'/includes/owner-nav.php'; ?>
 
-    <nav>
-        <a href="super-admin-dashboard.php">Dashboard</a>
-        <a href="revenue-reports.php">Revenue</a>
-        <a href="services-management.php">Services</a>
-        <a class="active" href="technician-management.php">Technicians</a>
-        <a href="admin-management.php">Staff Admins</a>
-        <a href="system-settings.php">Settings</a>
-        <a href="audit-logs.php">Activity</a>
-        <a href="payment-settings.php">Payments</a>
-        <a href="staff-security.php">Security</a>
-        <a href="logout.php" class="logout-btn">Logout</a>
-    </nav>
-</header>
-
-<main class="page-wrap">
+<main class="page-wrap"><div class="button-row"><a class="btn secondary" href="technician-schedules.php">Working schedules</a><a class="btn secondary" href="system-settings.php#booking-settings">Booking settings</a></div>
     <div class="page-heading">
         <div>
             <p class="eyebrow">STAFF PREFERENCES</p>

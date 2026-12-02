@@ -29,9 +29,12 @@ try {
         // Delivery may race the checkout API response. Ask the provider to retry.
         $conn->rollback(); respond(503, false);
     }
+    $terms=bookingTerms($conn,$e['booking_id']);
+    $expected=$terms?(int)$terms['deposit_centavos']:(int)round((float)$b['amount']*100);
+    if($terms && $terms['payment_mode']!==($live?'live':'test'))throw new RuntimeException('Payment mode mismatch.');
     if (!$p || $p['gateway'] !== 'paymongo' || $request['session_id'] !== $e['session_id']
         || (int)round((float)$p['amount']*100) !== $e['amount']
-        || (int)round((float)$b['amount']*100) !== $e['amount']) {
+        || $expected !== $e['amount']) {
         throw new RuntimeException('Checkout/session/amount mismatch.');
     }
     $s = $conn->prepare('SELECT payment_id,booking_id FROM payment_webhook_events WHERE event_key=? OR payment_id=?');
@@ -44,6 +47,7 @@ try {
     if (in_array($p['status'], ['Paid','Refund Required','Refunded'], true)) throw new RuntimeException('Unexpected additional payment.');
     $s = $conn->prepare('INSERT INTO payment_webhook_events(event_key,booking_id,session_id,payment_id,amount_centavos) VALUES (?,?,?,?,?)');
     $s->bind_param('sissi', $e['event_key'], $e['booking_id'], $e['session_id'], $e['payment_id'], $e['amount']); $s->execute();
+    if(!$terms&&facultyReady($conn)){$mode=$live?'live':'test';$sum=(int)round((float)$b['amount']*100);$st=$conn->prepare('INSERT INTO faculty_booking_terms(booking_id,total_centavos,deposit_centavos,payment_mode) VALUES (?,?,?,?)');$st->bind_param('iiis',$e['booking_id'],$sum,$sum,$mode);$st->execute();}
     $status = in_array($b['status'], ['Cancelled','Rejected','No-show'], true) ? 'Refund Required' : 'Paid';
     $method = friendlyPaymongoMethod($e['method']);
     $s = $conn->prepare('UPDATE payments SET method=?,status=?,paid_at=NOW(),reference_number=? WHERE booking_id=?');

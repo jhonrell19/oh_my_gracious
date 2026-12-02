@@ -3,8 +3,9 @@
 declare(strict_types=1);
 require_once __DIR__ . '/authorization.php';
 require_once __DIR__ . '/booking-helper.php';
+require_once __DIR__.'/faculty.php';
 requireLogin();
-if (!isCustomer() && !isRegularAdmin()) jsonResponse('error','Access denied.',[],403);
+if (!isCustomer() && !isRegularAdmin() && !isSuperAdmin()) jsonResponse('error','Access denied.',[],403);
 
 $date=trim((string)($_GET['date']??''));
 $idsRaw=(string)($_GET['service_ids']??'');
@@ -24,6 +25,11 @@ if($adminBookingId>0 && isRegularAdmin()) {
     $totals['duration']=(int)$existing['total_duration_minutes'];
 }
 $times=candidateStartTimes($conn,$date,(int)$totals['duration']);
+if(technicianSchedulingEnabled($conn)){
+    $tech=(int)($_GET['technician_id']??0);
+    if(!$tech&&$adminBookingId&&(isRegularAdmin()||isSuperAdmin()))$tech=assignedTechnician($conn,$adminBookingId);
+    foreach($times as &$slot){if(!$tech||!technicianAvailable($conn,$tech,$date,$slot['value'],max(60,(int)$totals['duration']),$adminBookingId)){ $slot['available']=false;$slot['label'].=' — Technician unavailable'; }}unset($slot);
+}
 jsonResponse('success','Availability loaded.',[
     'times'=>$times,
     'total_amount'=>$totals['amount'],

@@ -1,14 +1,14 @@
 <?php
-require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';require_once __DIR__.'/backend/csrf.php';requireRegularAdmin();
+require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';require_once __DIR__.'/backend/csrf.php';require_once __DIR__.'/backend/faculty.php';requireSalonStaff();
 if($_SERVER['REQUEST_METHOD']==='POST'){verifyCsrf();$id=(int)($_POST['user_id']??0);$phone=normalizePhilippinePhone((string)($_POST['phone_number']??''));$prefs=trim((string)($_POST['nail_preferences']??''));$allergies=trim((string)($_POST['allergy_notes']??''));$tech=($_POST['preferred_technician_id']??'')!==''?(int)$_POST['preferred_technician_id']:null;if($id>0&&$phone){$u=$conn->prepare("UPDATE users SET phone_number=?,preferred_technician_id=?,nail_preferences=?,allergy_notes=? WHERE id=? AND role='user'");$u->bind_param('sissi',$phone,$tech,$prefs,$allergies,$id);$u->execute();audit($conn,'customer_profile_updated','user',$id);redirectTo('customers.php?saved=1');}}
-$q=trim((string)($_GET['q']??''));if($q!==''){$like='%'.$q.'%';$s=$conn->prepare("SELECT u.*,t.full_name technician_name FROM users u LEFT JOIN technicians t ON t.id=u.preferred_technician_id WHERE u.role='user' AND (u.full_name LIKE ? OR u.email LIKE ? OR u.phone_number LIKE ?) ORDER BY u.full_name");$s->bind_param('sss',$like,$like,$like);$s->execute();$customers=$s->get_result();}else{$customers=$conn->query("SELECT u.*,t.full_name technician_name FROM users u LEFT JOIN technicians t ON t.id=u.preferred_technician_id WHERE u.role='user' ORDER BY u.full_name");}$techs=$conn->query("SELECT id,full_name FROM technicians WHERE status='active' ORDER BY full_name")->fetch_all(MYSQLI_ASSOC);
+$q=trim((string)($_GET['q']??''));if($q!==''){$like='%'.mb_strtolower($q).'%';$s=$conn->prepare("SELECT u.*,t.full_name technician_name,(SELECT COUNT(*) FROM bookings b WHERE b.user_id=u.id AND b.status='Completed') completed_count FROM users u LEFT JOIN technicians t ON t.id=u.preferred_technician_id WHERE u.role='user' AND (LOWER(u.full_name) LIKE ? OR LOWER(u.email) LIKE ? OR u.phone_number LIKE ?) ORDER BY u.full_name");$s->bind_param('sss',$like,$like,$like);$s->execute();$customers=$s->get_result();}else{$customers=$conn->query("SELECT u.*,t.full_name technician_name,(SELECT COUNT(*) FROM bookings b WHERE b.user_id=u.id AND b.status='Completed') completed_count FROM users u LEFT JOIN technicians t ON t.id=u.preferred_technician_id WHERE u.role='user' ORDER BY u.full_name");}$techs=$conn->query("SELECT id,full_name FROM technicians WHERE status='active' ORDER BY full_name")->fetch_all(MYSQLI_ASSOC);
 ?>
 <!DOCTYPE html>
 <html lang="en">
     <head><meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Customers | Oh My Gracious</title><link rel="stylesheet" href="css/style.css">
-</head><body><header class="navbar">
+</head><body><?php if(isSuperAdmin()): require __DIR__.'/includes/owner-nav.php'; else: ?><header class="navbar">
     <div class="logo">
         <img src="assets/oh-my-gracious-logo.png" class="salon-logo-image" alt="" loading="eager">
         <span class="salon-brand-title">Oh My Gracious<small>Front Desk</small></span></div><nav>
@@ -17,7 +17,7 @@ $q=trim((string)($_GET['q']??''));if($q!==''){$like='%'.$q.'%';$s=$conn->prepare
             <a class="active" href="customers.php">Customers</a>
             <a href="staff-security.php">Security</a>
             <a href="logout.php" class="logout-btn">Logout</a>
-        </nav></header><main class="page-wrap">
+        </nav></header><?php endif; ?><main class="page-wrap">
             <div class="page-heading">
                 <div>
                     <p class="eyebrow">CUSTOMER ACCOUNTS</p>
@@ -37,7 +37,7 @@ $q=trim((string)($_GET['q']??''));if($q!==''){$like='%'.$q.'%';$s=$conn->prepare
                                     <p><?=h($c['email'])?></p></div>
                                     <span class="status <?=h($c['account_status'])?>"><?=h($c['account_status'])?></span>
                                 </div>
-                                <form method="POST" class="form-grid two"><?=csrfInput()?>
+                                <p>Completed appointments: <?=(int)$c['completed_count']?> · <a href="customer-history.php?id=<?=(int)$c['id']?>">View booking history</a></p><form method="POST" class="form-grid two"><?=csrfInput()?>
                                 <input type="hidden" name="user_id" value="<?= (int)$c['id']?>">
                                 <div class="field">
                                     <label>Phone</label>

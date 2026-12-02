@@ -1,0 +1,3 @@
+<header class="navbar"><a class="logo" href="super-admin-dashboard.php">Oh My Gracious</a><nav aria-label="Owner navigation">
+<?php foreach(['super-admin-dashboard.php'=>'Overview','admin-bookings.php'=>'Appointments','owner-calendar.php'=>'Calendar','customers.php'=>'Customers','services-management.php'=>'Services','technician-management.php'=>'Technicians','payment-settings.php'=>'Payments','revenue-reports.php'=>'Reports','system-settings.php'=>'Settings'] as $url=>$label): ?><a href="<?=h($url)?>" <?=basename($_SERVER['SCRIPT_NAME'])===$url?'aria-current="page" class="active"':''?>><?=h($label)?></a><?php endforeach; ?>
+<a href="logout.php" class="logout-btn">Logout</a></nav></header>
