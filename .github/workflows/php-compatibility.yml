@@ -3,6 +3,8 @@ name: PHP syntax and PostgreSQL compatibility
 on:
   push:
     branches: [master]
+  pull_request:
+    branches: [master]
   workflow_dispatch:
 
 jobs:
@@ -18,5 +20,11 @@ jobs:
           find . -type d -name vendor -prune -o -type f -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Validate database SQL translation and result behavior
         run: php tests/pg-compatibility.php
+      - name: Verify payment, scheduling and faculty rules
+        run: |
+          php tests/payment-validation.php
+          php tests/scheduling-rules.php
+          php tests/security-validation.php
+          php tests/faculty-rules.php
       - name: Verify permanent PayMongo webhook URL
         run: php tests/payment-webhook-url.php

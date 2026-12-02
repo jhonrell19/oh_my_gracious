@@ -1,33 +1,37 @@
 <?php
-require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';requireSuperAdmin();
-function amount(mysqli|PgMysqliConnection $c,string $sql){return (float)$c->query($sql)->fetch_assoc()['total'];}
-$today=amount($conn,"SELECT COALESCE(SUM(amount),0) total FROM payments WHERE status='Paid' AND DATE(paid_at)=CURDATE()");
-$week=amount($conn,"SELECT COALESCE(SUM(amount),0) total FROM payments WHERE status='Paid' AND YEARWEEK(paid_at,1)=YEARWEEK(CURDATE(),1)");
-$month=amount($conn,"SELECT COALESCE(SUM(amount),0) total FROM payments WHERE status='Paid' AND YEAR(paid_at)=YEAR(CURDATE()) AND MONTH(paid_at)=MONTH(CURDATE())");
-$total=amount($conn,"SELECT COALESCE(SUM(amount),0) total FROM payments WHERE status='Paid'");
-$byService=$conn->query("SELECT bi.service_name,COUNT(DISTINCT b.id) sales,SUM(bi.line_total) revenue FROM booking_items bi JOIN bookings b ON b.id=bi.booking_id JOIN payments p ON p.booking_id=b.id AND p.status='Paid' GROUP BY bi.service_name ORDER BY revenue DESC");
-$byMethod=$conn->query("SELECT method,COUNT(*) sales,SUM(amount) revenue FROM payments WHERE status='Paid' GROUP BY method ORDER BY revenue DESC");
-$exceptions=$conn->query("SELECT b.id,b.full_name,p.amount,p.status,p.reference_number FROM payments p JOIN bookings b ON b.id=p.booking_id WHERE p.status='Refund Required' ORDER BY p.updated_at DESC");
+require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';require_once __DIR__.'/backend/faculty.php';requireSuperAdmin();
+$from=(string)($_GET['from']??date('Y-m-01'));$through=(string)($_GET['to']??date('Y-m-d'));
+foreach(['from','through'] as $key){if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$$key)||date('Y-m-d',strtotime($$key))!==$$key)$$key=date('Y-m-d');}
+if($from>$through){$swap=$from;$from=$through;$through=$swap;}$to=date('Y-m-d',strtotime($through.' +1 day'));
+$mode=in_array($_GET['mode']??'live',['live','test','unknown'],true)?($_GET['mode']??'live'):'live';
+$payments=reportPaymentRows($conn,$from,$to,$mode);$total=0;$daily=[];$services=[];$methods=[];
+foreach($payments as $p){
+ $collected=collectedInRange($p,$from,$to);$total+=$collected;$methods[$p['method']]=($methods[$p['method']]??0)+$collected;
+ $events=[];if($p['paid_at']>=$from&&$p['paid_at']<$to)$events[]=[substr($p['paid_at'],0,10),(float)$p['amount'],true];
+ if($p['balance_paid_at']!==null&&$p['balance_paid_at']>=$from&&$p['balance_paid_at']<$to)$events[]=[substr($p['balance_paid_at'],0,10),(int)$p['balance_paid_cents']/100,false];
+ $items=facultyQuery($conn,'SELECT service_name,quantity,line_total FROM booking_items WHERE booking_id=?',[(int)$p['booking_id']]);
+ foreach($events as [$date,$cash,$initial]){$daily[$date]=($daily[$date]??0)+$cash;foreach($items as $i){$key=$date.'|'.$i['service_name'];if(!isset($services[$key]))$services[$key]=['date'=>$date,'name'=>$i['service_name'],'quantity'=>0,'revenue'=>0];
+ // Quantity counts at the initial payment only; later balance collections do not sell the service twice.
+ if($initial)$services[$key]['quantity']+=(int)$i['quantity'];
+ $services[$key]['revenue']+=(float)$p['service_total']>0?$cash*(float)$i['line_total']/(float)$p['service_total']:0;
+ }}
+}
+$collectionDays=count($daily);
+for($day=$from;$day<$to;$day=date('Y-m-d',strtotime($day.' +1 day')))$daily[$day]=$daily[$day]??0;
+$popular=[];foreach($services as $service)$popular[$service['name']]=($popular[$service['name']]??0)+$service['quantity'];arsort($popular);
+ksort($daily);ksort($services);
+$counts=facultyQuery($conn,"SELECT booking_date,COUNT(*) bookings,SUM(CASE WHEN status='Completed' THEN 1 ELSE 0 END) completed FROM bookings WHERE booking_date>=? AND booking_date<? GROUP BY booking_date ORDER BY booking_date",[$from,$to]);$completed=array_sum(array_column($counts,'completed'));
+$days=max(1,(int)round((strtotime($to)-strtotime($from))/86400));$previousFrom=date('Y-m-d',strtotime($from.' -'.$days.' days'));$previous=0;foreach(reportPaymentRows($conn,$previousFrom,$from,$mode) as $p)$previous+=collectedInRange($p,$previousFrom,$from);
+// Require at least 28 elapsed days and 14 collection days; never forecast sandbox figures.
+$canProject=$mode==='live'&&$days>=28&&$collectionDays>=14&&$through<date('Y-m-d');$projection=$canProject?$total/$days*30:null;
+$exceptions=facultyQuery($conn,"SELECT b.id,p.status,p.amount FROM payments p JOIN bookings b ON b.id=p.booking_id WHERE p.status='Refund Required' ORDER BY p.updated_at DESC");
 ?>
-<!DOCTYPE html>
-<html lang="en">
-    <head><meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Revenue Reports | Oh My Gracious</title>
-    <link rel="stylesheet" href="css/style.css">
-</head>
-<body>
-    <header class="navbar">
-        <div class="logo"><img src="assets/oh-my-gracious-logo.png" class="salon-logo-image" alt="" loading="eager"><span class="salon-brand-title">Oh My Gracious<small>Owner Console</small></span></div><nav><a href="super-admin-dashboard.php">Dashboard</a><a class="active" href="revenue-reports.php">Revenue</a><a href="services-management.php">Services</a><a href="technician-management.php">Technicians</a><a href="admin-management.php">Staff Admins</a><a href="system-settings.php">Settings</a><a href="audit-logs.php">Activity</a><a href="payment-settings.php">Payments</a><a href="staff-security.php">Security</a><a href="logout.php" class="logout-btn">Logout</a></nav></header><main class="page-wrap"><div class="page-heading"><div><p class="eyebrow">SALES REPORTING</p><h1>Revenue Reports</h1><p>Includes confirmed cash payments and verified PayMongo payments. Totals are gross collections before gateway fees. Refund-required payments are excluded.</p></div></div><div class="stat-grid"><div class="stat-card money"><span>Today</span><strong>₱<?=number_format($today,2)?></strong></div><div class="stat-card money"><span>This Week</span><strong>₱<?=number_format($week,2)?></strong></div><div class="stat-card money"><span>This Month</span><strong>₱<?=number_format($month,2)?></strong></div><div class="stat-card money"><span>All Time</span><strong>₱<?=number_format($total,2)?></strong></div></div>
-<div class="split-grid">
-    <section class="panel">
-        <h2>Revenue by Service</h2>
-        <div class="table-scroll">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Service</th>
-                        <th>Paid Bookings</th>
-                        <th>Revenue</th></tr>
-                    </thead>
-                    <tbody><?php while($r=$byService->fetch_assoc()):?><tr><td><?=h($r['service_name'])?></td><td><?= (int)$r['sales']?></td><td>₱<?=number_format((float)$r['revenue'],2)?></td></tr><?php endwhile;?></tbody></table></div></section><section class="panel"><h2>Revenue by Payment Method</h2><div class="table-scroll"><table><thead><tr><th>Method</th><th>Payments</th><th>Revenue</th></tr></thead><tbody><?php while($r=$byMethod->fetch_assoc()):?><tr><td><?=h($r['method'])?></td><td><?= (int)$r['sales']?></td><td>₱<?=number_format((float)$r['revenue'],2)?></td></tr><?php endwhile;?></tbody></table></div></section></div><section class="panel"><h2>Payments Requiring Refund Review</h2><p>These payments arrived after cancellation, rejection or no-show. Verify the payment reference in your PayMongo dashboard and arrange the refund there. This page does not issue refunds.</p><table><thead><tr><th>Booking</th><th>Customer</th><th>Amount</th><th>PayMongo Payment ID</th></tr></thead><tbody><?php while($r=$exceptions->fetch_assoc()):?><tr><td><?=(int)$r['id']?></td><td><?=h($r['full_name'])?></td><td>₱<?=number_format((float)$r['amount'],2)?></td><td><?=h($r['reference_number'])?></td></tr><?php endwhile;?></tbody></table></section></main><script src="js/site-ui.js?v=2" defer></script></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Revenue reports</title><link rel="stylesheet" href="css/style.css"></head><body><?php require __DIR__.'/includes/owner-nav.php';?><main class="page-wrap"><h1>Revenue & service reports</h1><p>Verified collections before gateway fees. Test and unclassified historical online payments are separate. Refund-required payments are excluded. Service collections are allocated proportionally when a deposit covers multiple services.</p>
+<form class="filter-bar"><label>From<input type="date" name="from" value="<?=h($from)?>"></label><label>Through<input type="date" name="to" value="<?=h($through)?>"></label><label>Payment environment<select name="mode"><?php foreach(['live'=>'Live / recorded cash','test'=>'Sandbox only','unknown'=>'Historical online — unclassified'] as $v=>$label):?><option value="<?=$v?>" <?=$mode===$v?'selected':''?>><?=h($label)?></option><?php endforeach;?></select></label><button class="btn primary">View report</button></form>
+<div class="button-row"><a href="?from=<?=date('Y-m-d')?>&to=<?=date('Y-m-d')?>">Today</a><a href="?from=<?=date('Y-m-d',strtotime('monday this week'))?>&to=<?=date('Y-m-d')?>">This week</a><a href="?from=<?=date('Y-m-01')?>&to=<?=date('Y-m-d')?>">This month</a></div>
+<div class="stat-grid"><div class="stat-card"><span>Selected period collections (<?=h($mode)?>)</span><strong>₱<?=number_format($total,2)?></strong></div><div class="stat-card"><span>Previous <?=$days?> days</span><strong>₱<?=number_format($previous,2)?></strong><small>Change ₱<?=number_format($total-$previous,2)?></small></div><div class="stat-card"><span>Completed appointments (all modes)</span><strong><?=$completed?></strong></div></div>
+<section class="panel"><h2>Daily collections</h2><canvas id="revenueTrend" height="220" aria-label="Daily collection trend; exact amounts follow" role="img"></canvas><details><summary>View daily amounts</summary><?php foreach($daily as $date=>$amount):?><p><?=h($date)?>: ₱<?=number_format($amount,2)?></p><?php endforeach;?></details><p><?= $canProject?'Projected next 30-day collections: ₱'.number_format($projection,2).' using the selected period daily average. This is an estimate, not guaranteed revenue.':'Projection unavailable: select a completed period of at least 28 days with collections on at least 14 days.' ?></p></section>
+<section class="panel"><h2>Purchased services by payment date</h2><div class="table-scroll"><table><thead><tr><th>Date</th><th>Service</th><th>Quantity purchased</th><th>Collections</th><th>Payment status</th></tr></thead><tbody><?php foreach($services as $s):?><tr><td><?=h($s['date'])?></td><td><?=h($s['name'])?></td><td><?=$s['quantity']?></td><td>₱<?=number_format($s['revenue'],2)?></td><td>Verified / Paid</td></tr><?php endforeach;?><?php if(!$services):?><tr><td colspan="5">No paid services in this period.</td></tr><?php endif;?></tbody></table></div><small>Quantity 0 can represent a balance collected for a service purchased in an earlier period.</small></section>
+<section class="panel"><h2>Most purchased services</h2><?php foreach(array_slice($popular,0,10,true) as $name=>$quantity):?><p><?=h($name)?> · <?=(int)$quantity?> purchased</p><?php endforeach;?></section><section class="panel"><h2>Booking trends</h2><table><thead><tr><th>Appointment date</th><th>Bookings</th><th>Completed</th></tr></thead><tbody><?php foreach($counts as $c):?><tr><td><?=h($c['booking_date'])?></td><td><?=(int)$c['bookings']?></td><td><?=(int)$c['completed']?></td></tr><?php endforeach;?></tbody></table></section>
+<section class="panel"><h2>Payment methods</h2><?php foreach($methods as $method=>$amount):?><p><?=h($method)?>: ₱<?=number_format($amount,2)?></p><?php endforeach;?></section><section class="panel"><h2>Refund review</h2><p>Review exceptions with the payment provider; this report does not issue refunds.</p><?php foreach($exceptions as $e):?><p>Booking #<?=(int)$e['id']?> · <?=h($e['status'])?> · ₱<?=number_format((float)$e['amount'],2)?></p><?php endforeach;?></section>
+</main><script id="trendData" type="application/json"><?=json_encode($daily,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?></script><script src="js/revenue-trend.js" defer></script><script src="js/site-ui.js?v=2" defer></script></body></html>

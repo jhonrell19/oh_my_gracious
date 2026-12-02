@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/payment-validation.php';
+require_once __DIR__.'/faculty.php';
 
 function paymongoMethodTypes(): array
 {
@@ -62,8 +63,18 @@ function createPaymongoCheckoutLocked(mysqli|PgMysqliConnection $conn, int $book
         if (!$request) {
             $s = $conn->prepare('SELECT service_name,unit_price,quantity,line_total FROM booking_items WHERE booking_id=? ORDER BY id');
             $s->bind_param('i', $bookingId); $s->execute(); $rows = $s->get_result();
+            $terms=bookingTerms($conn,$bookingId);
             $items = paymongoLineItems($rows->fetch_all(MYSQLI_ASSOC),
-                (int)round((float)$b['amount']*100), (int)round((float)$p['amount']*100));
+                (int)round((float)$b['amount']*100), (int)round((float)$b['amount']*100));
+            if($terms && (int)$terms['deposit_centavos']<(int)$terms['total_centavos']){
+                if((int)round((float)$p['amount']*100)!==(int)$terms['deposit_centavos'])throw new RuntimeException('Deposit amount mismatch.');
+                $items=[['name'=>'Booking #'.$bookingId.' deposit (deducted from total)','quantity'=>1,'amount'=>(int)$terms['deposit_centavos'],'currency'=>'PHP']];
+            }elseif((int)round((float)$p['amount']*100)!==(int)round((float)$b['amount']*100)){throw new RuntimeException('Payment amount mismatch.');}
+            if(facultyReady($conn)){
+                $mode=str_starts_with(PAYMONGO_SECRET_KEY,'sk_live_')?'live':'test';
+                if(!$terms){$total=(int)round((float)$b['amount']*100);$st=$conn->prepare('INSERT INTO faculty_booking_terms(booking_id,total_centavos,deposit_centavos,payment_mode) VALUES (?,?,?,?)');$st->bind_param('iiis',$bookingId,$total,$total,$mode);$st->execute();}
+                else{$st=$conn->prepare('UPDATE faculty_booking_terms SET payment_mode=? WHERE booking_id=?');$st->bind_param('si',$mode,$bookingId);$st->execute();}
+            }
             $reference = 'OMG-BOOKING-' . $bookingId;
             $payload = ['data'=>['attributes'=>[
                 'line_items'=>$items, 'payment_method_types'=>paymongoMethodTypes(),

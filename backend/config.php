@@ -44,17 +44,18 @@ define('GOOGLE_CLIENT_ID', env('GOOGLE_CLIENT_ID', ''));
 require_once __DIR__.'/secret-store.php';
 
 $paymentConfig = null;
-
+$paymentConfigFailed = false;
 try {
     $paymentConfig = savedPaymentConfig();
 } catch (Throwable $e) {
-    error_log('Payment configuration unavailable: ' . $e->getMessage());
+    error_log('Payment configuration unavailable.');
+    $paymentConfigFailed = true;
     $paymentConfig = null;
 }
 define('PAYMONGO_SECRET_KEY', $paymentConfig['key'] ?? env('PAYMONGO_SECRET_KEY', ''));
 define('PAYMONGO_WEBHOOK_SECRET', $paymentConfig['webhook'] ?? env('PAYMONGO_WEBHOOK_SECRET', ''));
 define('PAYMONGO_PAYMENT_METHODS', $paymentConfig['methods'] ?? env('PAYMONGO_PAYMENT_METHODS', 'card,gcash,paymaya,qrph'));
-define('PAYMONGO_ACTIVE', $paymentConfig['enabled'] ?? (env('PAYMONGO_ENABLED', 'false') === 'true'));
+define('PAYMONGO_ACTIVE', !$paymentConfigFailed && ($paymentConfig['enabled'] ?? (env('PAYMONGO_ENABLED', 'false') === 'true')));
 function paymongoEnabled(): bool
 {
     return env('PAYMONGO_PAUSED', 'false') !== 'true' && PAYMONGO_ACTIVE

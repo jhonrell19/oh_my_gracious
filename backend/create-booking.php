@@ -7,9 +7,13 @@ require_once __DIR__ . '/csrf.php';
 require_once __DIR__ . '/booking-helper.php';
 require_once __DIR__ . '/notification-helper.php';
 
+require_once __DIR__.'/faculty.php';
 requireCustomer();
 verifyCsrf();
 
+$requestToken=(string)($_POST['booking_request_token']??'');
+if(!preg_match('/^[a-f0-9]{48}$/',$requestToken)||!array_key_exists($requestToken,$_SESSION['booking_requests']??[]))redirectTo('booking.php?error='.urlencode('Please open a fresh booking form.'));
+if($_SESSION['booking_requests'][$requestToken]!==null)redirectTo('booking-history.php?created=1');
 $userId = (int)$_SESSION['user_id'];
 $date = trim((string)($_POST['booking_date'] ?? ''));
 $time = normalizeSlotTime((string)($_POST['booking_time'] ?? ''));
@@ -152,12 +156,25 @@ try {
     }
 
     reserveCapacitySlot($conn, $date, $time, $bookingId, $duration);
+    if(technicianSchedulingEnabled($conn)){
+        $tech=(int)($_POST['technician_id']??0);
+        if($tech<=0)throw new RuntimeException('Choose an available technician.');
+        assignTechnician($conn,$bookingId,$tech,$date,$time,max(60,$duration));
+    }
+    $collectionAmount=$amount;
+    if(facultyReady($conn)){
+        $totalCents=(int)round($amount*100);
+        $deposit=(getSetting($conn,'deposit_enabled','0')==='1'&&!$amountIsEstimate)?depositCents($totalCents,(int)getSetting($conn,'deposit_amount_centavos','50000')):$totalCents;
+        $collectionAmount=$deposit/100;
+        $terms=$conn->prepare("INSERT INTO faculty_booking_terms(booking_id,total_centavos,deposit_centavos,payment_mode) VALUES (?,?,?,'live')");
+        $terms->bind_param('iii',$bookingId,$totalCents,$deposit);$terms->execute();
+    }
 
     $paymentStmt = $conn->prepare(
         "INSERT INTO payments(booking_id,method,status,amount,reference_number,gateway)
          VALUES (?,'Cash','To Pay',?,?,'manual')"
     );
-    $paymentStmt->bind_param('ids', $bookingId, $amount, $reference);
+    $paymentStmt->bind_param('ids', $bookingId, $collectionAmount, $reference);
     $paymentStmt->execute();
     $paymentStmt->close();
 
@@ -178,6 +195,7 @@ try {
     createNotification($conn, $userId, 'Booking request received', 'Your booking #' . $bookingId . ' is pending approval.', 'booking-history.php');
     notifyActiveStaff($conn, 'New booking request', 'Booking #' . $bookingId . ' is awaiting approval.', 'admin-bookings.php');
     $conn->commit();
+    $_SESSION['booking_requests'][$requestToken]=$bookingId;
     redirectTo('booking-history.php?created=1');
 } catch (Throwable $e) {
     try {

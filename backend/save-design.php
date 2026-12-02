@@ -6,6 +6,7 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/authorization.php';
 require_once __DIR__ . '/csrf.php';
 
+require_once __DIR__.'/faculty.php';
 requireCustomer();
 verifyCsrf();
 
@@ -122,7 +123,7 @@ try {
     if((int)$cnt->get_result()->fetch_row()[0]>=MAX_DESIGNS_PER_USER){
         $conn->rollback();jsonResponse('error','Delete an old design before saving another.',[],422);
     }
-    if($preview!==''){
+    if($preview!==''&&!facultyReady($conn)){
         $dir=dirname(__DIR__).'/uploads/designs';
         if(!is_dir($dir) || !is_file($dir.'/.htaccess'))throw new RuntimeException('Protected preview directory missing');
         $file='design_'.$userId.'_'.bin2hex(random_bytes(12)).'.png';
@@ -132,6 +133,7 @@ try {
     }
     $stmt->bind_param('issssdiiss',$userId,$name,$color,$shape,$finish,$size,$vertical,$depth,$previewPath,$designJson);
     $stmt->execute();$id=(int)$conn->insert_id;
+    if($preview!==''&&facultyReady($conn)){$encoded=base64_encode($raw);$path='database-preview';$save=$conn->prepare('UPDATE saved_designs SET preview_base64=?,preview_path=? WHERE id=?');$save->bind_param('ssi',$encoded,$path,$id);$save->execute();}
     audit($conn,'design_saved','saved_design',$id);$conn->commit();
 } catch(Throwable $e){
     try{$conn->rollback();}catch(Throwable $ignored){}

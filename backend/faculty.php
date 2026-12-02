@@ -1,0 +1,70 @@
+<?php
+declare(strict_types=1);
+/** Optional additions: the original application continues before migration. */
+function facultyReady($conn): bool {
+    static $ready;
+    if ($ready !== null) return $ready;
+    if (!($conn instanceof PgMysqliConnection)) return $ready=false;
+    $r=$conn->query("SELECT COUNT(*) n FROM information_schema.tables WHERE table_schema=current_schema() AND table_name='faculty_booking_terms'")->fetch_assoc();
+    return $ready=(int)$r['n']===1;
+}
+function facultyQuery($conn,string $sql,array $args=[]): array {
+    $s=$conn->prepare($sql);
+    if($args){$types='';foreach($args as $v)$types.=is_int($v)?'i':'s';$s->bind_param($types,...$args);}
+    $s->execute();return $s->get_result()->fetch_all(MYSQLI_ASSOC);
+}
+function requireSalonStaff(): void {
+    requireLogin();
+    if(!isRegularAdmin()&&!isSuperAdmin()){http_response_code(403);exit('Access denied.');}
+}
+function depositCents(int $total,int $configured): int { return max(0,min($total,$configured)); }
+function bookingTerms($conn,int $id): ?array {
+    if(!facultyReady($conn))return null;
+    return facultyQuery($conn,'SELECT * FROM faculty_booking_terms WHERE booking_id=?',[$id])[0]??null;
+}
+function paymentMode($conn,int $id,string $gateway): string {
+    $t=bookingTerms($conn,$id);
+    return $t['payment_mode']??($gateway==='manual'?'live':'unknown');
+}
+function technicianSchedulingEnabled($conn): bool {
+    return facultyReady($conn)&&getSetting($conn,'technician_scheduling_enabled','0')==='1';
+}
+/** Half-open intervals allow adjacent appointments but never overlaps. */
+function intervalsOverlap(int $start,int $end,int $otherStart,int $otherEnd): bool {
+    return $start<$otherEnd && $end>$otherStart;
+}
+function technicianAvailable($conn,int $tech,string $date,string $time,int $duration,int $exclude=0): bool {
+    $person=facultyQuery($conn,"SELECT id FROM technicians WHERE id=? AND status='active'",[$tech]);
+    if(!$person)return false;
+    $start=strtotime($date.' '.$time);$end=$start+max(60,$duration)*60;
+    $windows=facultyQuery($conn,'SELECT start_time,end_time FROM technician_work_windows WHERE technician_id=? AND work_date=?',[$tech,$date]);
+    $covered=false;
+    foreach($windows as $w){if($start>=strtotime($date.' '.$w['start_time'])&&$end<=strtotime($date.' '.$w['end_time']))$covered=true;}
+    if(!$covered)return false;
+    $bookings=facultyQuery($conn,"SELECT b.id,b.booking_time,b.total_duration_minutes FROM technician_assignments a JOIN bookings b ON b.id=a.booking_id WHERE a.technician_id=? AND b.booking_date=? AND b.status IN ('Pending','Approved','Checked-in') AND b.id<>?",[$tech,$date,$exclude]);
+    foreach($bookings as $b){$other=strtotime($date.' '.$b['booking_time']);if(intervalsOverlap($start,$end,$other,$other+max(60,(int)$b['total_duration_minutes'])*60))return false;}
+    return true;
+}
+/** Call within the booking transaction. All schedule writes take the same technician lock. */
+function assignTechnician($conn,int $bookingId,int $tech,string $date,string $time,int $duration): void {
+    facultyQuery($conn,'SELECT id FROM technicians WHERE id=? FOR UPDATE',[$tech]);
+    if(!technicianAvailable($conn,$tech,$date,$time,$duration,$bookingId))throw new RuntimeException('The technician is unavailable during this appointment. Choose another time or technician.');
+    $s=$conn->prepare('INSERT INTO technician_assignments(booking_id,technician_id) VALUES (?,?) ON CONFLICT (booking_id) DO UPDATE SET technician_id=EXCLUDED.technician_id');
+    $s->bind_param('ii',$bookingId,$tech);$s->execute();
+}
+function assignedTechnician($conn,int $id): int {
+    if(!facultyReady($conn))return 0;
+    return (int)(facultyQuery($conn,'SELECT technician_id FROM technician_assignments WHERE booking_id=?',[$id])[0]['technician_id']??0);
+}
+/** Unknown historical online modes are deliberately excluded from live totals. */
+function reportPaymentRows($conn,string $from,string $to,string $mode='live'): array {
+    $join=facultyReady($conn)?' LEFT JOIN faculty_booking_terms f ON f.booking_id=b.id ':'';
+    $extra=facultyReady($conn)?",f.payment_mode,f.balance_paid_cents,f.balance_paid_at":",NULL AS payment_mode,0 AS balance_paid_cents,NULL AS balance_paid_at";
+    $rows=facultyQuery($conn,"SELECT p.booking_id,p.amount,p.paid_at,p.status,p.gateway,p.method,b.amount service_total,b.status booking_status,b.full_name".$extra." FROM payments p JOIN bookings b ON b.id=p.booking_id".$join." WHERE p.status='Paid' AND ((p.paid_at>=? AND p.paid_at<?)".(facultyReady($conn)?' OR (f.balance_paid_at>=? AND f.balance_paid_at<?))':')'),facultyReady($conn)?[$from,$to,$from,$to]:[$from,$to]);
+    return array_values(array_filter($rows,fn($r)=>($r['payment_mode']??($r['gateway']==='manual'?'live':'unknown'))===$mode));
+}
+function collectedInRange(array $r,string $from,string $to): float {
+    $total=($r['paid_at']>=$from&&$r['paid_at']<$to)?(float)$r['amount']:0;
+    if($r['balance_paid_at']!==null&&$r['balance_paid_at']>=$from&&$r['balance_paid_at']<$to)$total+=(int)$r['balance_paid_cents']/100;
+    return $total;
+}

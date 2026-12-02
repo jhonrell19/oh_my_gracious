@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// Config calls this only after loading .env. No session or database dependency.
+// Config calls this after loading .env. PostgreSQL provides durable encrypted payment storage when migrated.
 function encryptionKey(): string {
     $key = base64_decode((string)env('APP_KEY', ''), true);
     if ($key === false || strlen($key) !== 32) throw new RuntimeException('APP_KEY must be a base64-encoded random 32-byte key.');
@@ -30,13 +30,26 @@ function paymentStorePath(): ?string {
     if($documentRoot){$public=strtolower(str_replace('\\','/',$documentRoot).'/');if(str_starts_with($a,$public))throw new RuntimeException('Private storage must be outside the server document root.');}
     return $dir.'/paymongo.enc';
 }
+function paymentStoreDatabase(): ?PDO {
+    if(env('DB_DRIVER','mysql')!=='pgsql')return null;
+    static $pdo=null;
+    if($pdo===null){require_once __DIR__.'/pg-connection.php';$pdo=omgSupabasePdo();}
+    $found=$pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=current_schema() AND table_name='private_app_secrets'")->fetchColumn();
+    return (int)$found===1?$pdo:null;
+}
 function savedPaymentConfig(): ?array {
+    $pdo=paymentStoreDatabase();
+    if($pdo){$cipher=$pdo->query("SELECT encrypted_value FROM private_app_secrets WHERE name='paymongo'")->fetchColumn();if($cipher!==false){$data=json_decode(openSecret($cipher,'paymongo-config'),true,512,JSON_THROW_ON_ERROR);if(!is_array($data))throw new RuntimeException('Invalid encrypted payment settings.');return $data;}}
+
     $path=paymentStorePath(); if (!$path || !is_file($path)) return null;
     $data=json_decode(openSecret((string)file_get_contents($path),'paymongo-config'),true,512,JSON_THROW_ON_ERROR);
     if (!is_array($data)) throw new RuntimeException('Invalid payment configuration.');
     return $data;
 }
 function savePaymentConfig(array $data): void {
+    $pdo=paymentStoreDatabase();
+    if($pdo){$s=$pdo->prepare("INSERT INTO private_app_secrets(name,encrypted_value) VALUES ('paymongo',?) ON CONFLICT (name) DO UPDATE SET encrypted_value=EXCLUDED.encrypted_value,updated_at=CURRENT_TIMESTAMP");$s->execute([sealSecret(json_encode($data,JSON_THROW_ON_ERROR),'paymongo-config')]);return;}
+
     $path=paymentStorePath(); if (!$path) throw new RuntimeException('Configure PRIVATE_STORAGE_DIR first.');
     $temp=tempnam(dirname($path),'omg-'); if ($temp===false) throw new RuntimeException('Private storage is not writable.');
     try {

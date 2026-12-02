@@ -4,6 +4,14 @@ require_once __DIR__ . '/backend/db.php';
 require_once __DIR__ . '/backend/csrf.php';
 requireCustomer();
 
+$_SESSION['booking_requests'] = array_slice($_SESSION['booking_requests'] ?? [], -20, null, true);
+$requestToken=bin2hex(random_bytes(24));
+$_SESSION['booking_requests'][$requestToken]=null;
+require_once __DIR__.'/backend/faculty.php';
+$useTechnicians=technicianSchedulingEnabled($conn);
+$technicians=$useTechnicians?facultyQuery($conn,"SELECT id,full_name FROM technicians WHERE status='active' ORDER BY full_name"):[];
+$depositEnabled=facultyReady($conn)&&getSetting($conn,'deposit_enabled','0')==='1';
+$depositAmount=max(0,(int)getSetting($conn,'deposit_amount_centavos','50000'));
 $uid = (int)$_SESSION['user_id'];
 $profileStmt = $conn->prepare('SELECT phone_number FROM users WHERE id=?');
 $profileStmt->bind_param('i', $uid);
@@ -106,7 +114,7 @@ function servicePriceText(array $service): string
         </div>
     <?php else: ?>
         <form id="bookingForm" action="backend/create-booking.php" method="POST" class="panel stack-lg">
-            <?=csrfInput()?>
+            <?=csrfInput()?><input type="hidden" name="booking_request_token" value="<?=h($requestToken)?>">
 
             <section>
                 <div class="section-heading">
@@ -210,6 +218,7 @@ function servicePriceText(array $service): string
                 </div>
             </section>
 
+            <?php if($useTechnicians):?><section data-technician-step><h2>Choose your technician</h2><label for="bookingTechnician">Technician</label><select id="bookingTechnician" name="technician_id" required><option value="">Choose a technician</option><?php foreach($technicians as $t):?><option value="<?=(int)$t['id']?>"><?=h($t['full_name'])?></option><?php endforeach;?></select><p>Available times reflect working hours, breaks and existing appointments.</p></section><?php endif;?>
             <section>
                 <h2>2. Date and booking time</h2>
                 <div class="form-grid two">
@@ -269,7 +278,8 @@ function servicePriceText(array $service): string
     Ongoing appointments cannot be cancelled online.
 </div>
 
-<button class="btn primary full" type="submit">Review Booking</button>
+<?php if($depositEnabled):?><p class="alert info">Online deposit: up to ₱<?=number_format($depositAmount/100,2)?>, deducted from your service total. For a lower-priced booking, pay the full total. Any remaining balance is collected at the salon. Estimated services are paid at the salon.</p><?php endif;?>
+<p id="wizardProgress" role="status"></p><div class="button-row"><button type="button" class="btn secondary" id="wizardBack" hidden>Previous step</button><button type="button" class="btn primary" id="wizardNext" hidden>Continue</button><button class="btn primary full" type="submit">Review Booking</button></div>
 </form>
     <?php endif; ?>
 </main>
@@ -300,6 +310,7 @@ function servicePriceText(array $service): string
         <dd id="reviewNotes"></dd>
     </dl>
 
+    <?php if($depositEnabled):?><p id="reviewDeposit" data-deposit-cents="<?=$depositAmount?>"></p><?php endif;?>
     <div class="review-total">
         <span id="reviewTotalLabel">Estimated total</span>
         <strong id="reviewTotal"></strong>
@@ -410,6 +421,8 @@ const checks = [...document.querySelectorAll('.service-check')];
 const quantities = [...document.querySelectorAll('.service-qty')];
 const dateEl = document.getElementById('bookingDate');
 const timeEl = document.getElementById('bookingTime');
+const technicianEl = document.getElementById('bookingTechnician');
+let availabilityRequest=0;
 const totalEl = document.getElementById('totalText');
 const totalLabel = document.getElementById('totalLabel');
 const durationEl = document.getElementById('durationText');
@@ -453,10 +466,11 @@ function updateSummary() {
 }
 
 async function loadTimes() {
+    const request=++availabilityRequest;
     const ids = selectedIds();
     timeEl.innerHTML = '<option value="">Loading availability…</option>';
 
-    if (!ids.length || !dateEl.value) {
+    if (!ids.length || !dateEl.value || (technicianEl && !technicianEl.value)) {
         timeEl.innerHTML = '<option value="">Select services and date first</option>';
         return;
     }
@@ -465,10 +479,12 @@ async function loadTimes() {
     try {
         const response = await fetch(
             'backend/available-times.php?date=' + encodeURIComponent(dateEl.value) +
+            '&technician_id=' + encodeURIComponent(technicianEl?.value || '') +
             '&service_ids=' + ids.join(',') +
             checks.filter(c => c.checked && c.dataset.pricingType === 'per_nail').map(c => '&service_quantities[' + encodeURIComponent(c.value) + ']=' + quantityFor(c)).join('')
         );
         const data = await response.json();
+        if(request!==availabilityRequest)return;
         timeEl.innerHTML = '';
 
         if (data.status !== 'success') {
@@ -483,6 +499,7 @@ async function loadTimes() {
             timeEl.append(option);
         });
     } catch (error) {
+        if(request!==availabilityRequest)return;
         timeEl.innerHTML = '<option value="">Availability unavailable</option>';
     }
 }
@@ -515,6 +532,7 @@ function filterServices() {
 checks.forEach(check => check.addEventListener('change', updateSummary));
 quantities.forEach(input => input.addEventListener('input', updateSummary));
 dateEl.addEventListener('change', loadTimes);
+technicianEl?.addEventListener('change',loadTimes);
 searchEl.addEventListener('input', filterServices);
 categoryEl.addEventListener('change', filterServices);
 
@@ -580,6 +598,8 @@ function fillBookingReview() {
 
     reviewText('reviewTotalLabel', totalLabel.textContent);
     reviewText('reviewTotal', totalEl.textContent);
+    const deposit=document.getElementById('reviewDeposit');
+    if(deposit){const range=checks.some(c=>c.checked&&c.dataset.pricingType==='range');const total=checks.filter(c=>c.checked).reduce((sum,c)=>sum+Math.round(Number(c.dataset.price)*100)*quantityFor(c),0);const due=Math.min(total,Number(deposit.dataset.depositCents));deposit.textContent=range?'Estimated-price services: pay at the salon.':'Initial payment: ₱'+(due/100).toFixed(2)+' · Remaining at salon: ₱'+((total-due)/100).toFixed(2);}
 
     document.getElementById('reviewPriceNote').hidden =
         !checks.some(check =>
@@ -666,7 +686,7 @@ filterServices();
 updateSummary();
 </script>
 <?php endif; ?>
-<script src="js/site-ui.js?v=2" defer></script></body><script>
+<script src="js/site-ui.js?v=2" defer></script><script src="js/booking-wizard.js" defer></script></body><script>
 function goBack() {
     if (window.history.length > 1) {
         window.history.back();

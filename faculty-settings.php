@@ -1,0 +1,20 @@
+<?php
+require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';require_once __DIR__.'/backend/csrf.php';require_once __DIR__.'/backend/faculty.php';requireSuperAdmin();$message='';$ready=facultyReady($conn);
+if($_SERVER['REQUEST_METHOD']==='POST'){
+ verifyCsrf();
+ if(!$ready)$message='Apply the reviewed database migration before enabling these features.';
+ elseif(!empty($_POST['technician_scheduling_enabled'])&&facultyQuery($conn,"SELECT b.id FROM bookings b LEFT JOIN technician_assignments a ON a.booking_id=b.id WHERE b.status IN ('Pending','Approved','Checked-in') AND b.booking_date>=? AND a.booking_id IS NULL LIMIT 1",[date('Y-m-d')]))$message='Assign technicians to existing upcoming bookings before enabling schedule enforcement. Use Review & Assign on the appointments page.';
+ elseif(!empty($_POST['deposit_enabled'])&&empty($_POST['deposit_policy_confirmed']))$message='Confirm the policy for totals below the deposit before enabling deposits.';
+ else{
+  setSetting($conn,'deposit_enabled',empty($_POST['deposit_enabled'])?'0':'1',(int)$_SESSION['user_id']);
+  setSetting($conn,'deposit_amount_centavos',(string)(max(1,min(50000,(int)($_POST['deposit_pesos']??500)))*100),(int)$_SESSION['user_id']);
+  setSetting($conn,'technician_scheduling_enabled',empty($_POST['technician_scheduling_enabled'])?'0':'1',(int)$_SESSION['user_id']);
+  setSetting($conn,'customer_cancel_cutoff_minutes',(string)max(0,min(10080,(int)($_POST['cancel_minutes']??15))),(int)$_SESSION['user_id']);
+  audit($conn,'faculty_policy_updated','settings',null);$message='Policy saved. Deposits apply to new bookings only. Cancellation cutoff applies to all eligible bookings.';
+ }
+}
+?>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Booking policies</title><link rel="stylesheet" href="css/style.css"></head><body><?php require __DIR__.'/includes/owner-nav.php';?><main class="page-wrap narrow"><h1>Scheduling & deposit policy</h1><?php if($message):?><p class="alert info"><?=h($message)?></p><?php endif;?><form method="post" class="panel stack-lg"><?=csrfInput()?><fieldset <?=!$ready?'disabled':''?>><legend>Owner-controlled policies</legend>
+<label>Cancellation cutoff (minutes before appointment start)<input name="cancel_minutes" type="number" min="0" max="10080" value="<?=h(getSetting($conn,'customer_cancel_cutoff_minutes','15'))?>" required></label><p>The faculty proposal is 50 minutes before start. Saving a new cutoff affects all eligible bookings; paid or ongoing appointments still require staff help.</p>
+<label class="check-row"><input type="checkbox" name="technician_scheduling_enabled" <?=getSetting($conn,'technician_scheduling_enabled','0')==='1'?'checked':''?>>Require technician scheduling</label><p>Configure working days before enabling this. Existing unassigned bookings must be assigned during approval.</p><a href="technician-schedules.php">Set working schedules</a>
+<label class="check-row"><input type="checkbox" name="deposit_enabled" <?=getSetting($conn,'deposit_enabled','0')==='1'?'checked':''?>>Enable deposits for new fixed-price bookings</label><label>Deposit amount (PHP)<input name="deposit_pesos" type="number" min="1" max="50000" value="<?= (int)getSetting($conn,'deposit_amount_centavos','50000')/100 ?>" required></label><label class="check-row"><input type="checkbox" name="deposit_policy_confirmed">I confirm: totals below the deposit are paid in full; the deposit is deducted from the service total; the remaining balance is paid at the salon.</label><p>Estimated-price services keep the existing salon-payment arrangement. Online cancellation/refund exceptions continue to require owner review.</p><button class="btn primary">Save policy</button></fieldset><?php if(!$ready):?><p>These controls activate after the database migration has been reviewed and applied.</p><?php endif;?></form></main><script src="js/site-ui.js?v=2" defer></script></body></html>
