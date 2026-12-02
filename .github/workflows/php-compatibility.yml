@@ -26,5 +26,13 @@ jobs:
           php tests/scheduling-rules.php
           php tests/security-validation.php
           php tests/faculty-rules.php
+          php tests/qrph-rules.php
       - name: Verify permanent PayMongo webhook URL
         run: php tests/payment-webhook-url.php
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test QR Ph database invariants in isolated PostgreSQL
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts @electric-sql/pglite@0.3.14
+          node tests/qrph-db.cjs

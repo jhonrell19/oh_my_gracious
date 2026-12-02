@@ -1,0 +1,16 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/qrph-helper.php';
+/** Financial/release decisions never rely on a customer's report or status alone. */
+function paymentIsVerified($conn,array $p,bool $allowSandbox=false): bool {
+ if(($p['status']??'')!=='Paid')return false;
+ $id=(int)$p['booking_id'];$gateway=(string)($p['gateway']??'');
+ if($gateway==='manual')return in_array($p['method']??'',['Cash','Pay at Salon'],true)&&(int)($p['verified_by']??0)>0;
+ if($gateway==='qrph_staff')return ($p['method']??'')==='QRPH_VERIFIED'&&qrphTablesReady($conn)&&(bool)facultyQuery($conn,"SELECT id FROM payment_claim WHERE order_id=? AND status='confirmed' AND provider_reference=? AND amount_cents=?",[$id,(string)($p['reference_number']??''),(int)round((float)$p['amount']*100)]);
+ if($gateway==='paymongo'){
+  $mode=paymentMode($conn,$id,$gateway);
+  if($mode!=='live'&&!($allowSandbox&&$mode==='test'))return false;
+  return (bool)facultyQuery($conn,'SELECT event_key FROM payment_webhook_events WHERE booking_id=? AND payment_id=? AND amount_centavos=?',[$id,(string)($p['reference_number']??''),(int)round((float)$p['amount']*100)]);
+ }
+ return false;
+}

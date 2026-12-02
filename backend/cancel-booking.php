@@ -4,7 +4,8 @@ require_once __DIR__.'/authorization.php';
 require_once __DIR__.'/csrf.php';
 require_once __DIR__.'/booking-helper.php';
 require_once __DIR__.'/notification-helper.php';
-requireCustomer(); verifyCsrf();
+requireCustomer();
+require_once __DIR__.'/qrph-helper.php'; verifyCsrf();
 $id=(int)($_POST['booking_id']??0);$userId=(int)$_SESSION['user_id'];
 try {
     if ($id<=0) throw new RuntimeException('Invalid booking.');
@@ -12,6 +13,7 @@ try {
     $stmt=$conn->prepare('SELECT id,status,booking_date,booking_time,payment_status FROM bookings WHERE id=? AND user_id=? FOR UPDATE');
     $stmt->bind_param('ii',$id,$userId);$stmt->execute();$booking=$stmt->get_result()->fetch_assoc();
     if (!$booking) throw new RuntimeException('Booking not found.');
+    if(qrphOpenClaim($conn,$id))throw new RuntimeException('A QR payment report is awaiting verification. Contact staff.');
     if (!customerCanCancel($conn,$booking)) throw new RuntimeException('Cancellation is closed: this appointment may already be ongoing, is too close to its start, has been checked in, or has a verified payment. Contact the salon for exceptions.');
     // Never allow cancellation while an online checkout session could still be paid.
     $p=$conn->prepare('SELECT status,gateway FROM payments WHERE booking_id=? FOR UPDATE');

@@ -1,0 +1,54 @@
+// Isolated PostgreSQL engine only. Never connects to Supabase or a live database.
+const {PGlite}=require('@electric-sql/pglite');
+const fs=require('fs'),path=require('path'),assert=require('node:assert/strict');
+(async()=>{
+ const db=new PGlite();let checks=0;
+ const ok=(v)=>{assert(v);checks++};
+ async function reject(sql){let denied=false;try{await db.exec(sql)}catch{denied=true}ok(denied)}
+ await db.exec(`CREATE ROLE anon;CREATE ROLE authenticated;CREATE SCHEMA omg_staging;SET search_path=omg_staging,pg_catalog;
+ CREATE TABLE users(id integer PRIMARY KEY,role text,account_status text);
+ CREATE TABLE bookings(id integer PRIMARY KEY,user_id integer REFERENCES users(id),status text,amount numeric,amount_is_estimate integer);
+ CREATE TABLE payments(id integer PRIMARY KEY,booking_id integer UNIQUE REFERENCES bookings(id),status text,method text,gateway text,amount numeric,reference_number text);
+ CREATE TABLE faculty_booking_terms(booking_id integer PRIMARY KEY,total_centavos bigint,deposit_centavos bigint,balance_paid_cents bigint DEFAULT 0);
+ INSERT INTO users VALUES(1,'user','active'),(2,'admin','active'),(3,'super_admin','active'),(4,'admin','suspended');
+ INSERT INTO bookings SELECT n,1,'Approved',1,0 FROM generate_series(1,12) n;
+ INSERT INTO payments SELECT n,n,'To Pay','Cash','manual',1,NULL FROM generate_series(1,12) n;`);
+ const sql=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261202150207_staff_verified_qrph.sql'),'utf8');
+ await db.exec(sql);await db.exec(sql);checks+=2;
+ await db.exec("INSERT INTO payment_qr_code VALUES(1,'image/png',decode('89504e470d0a1a0a','hex'),repeat('a',64),3,now())");
+ const claim=(id,ref)=>`INSERT INTO payment_claim(order_id,reference_number,amount_cents,submitted_by,reported_paid_at,qr_sha256) VALUES(${id},'${ref}',100,1,now(),repeat('a',64))`;
+ const confirm=(id,provider)=>`UPDATE payment_claim SET status='confirmed',reviewed_by=2,reviewed_role='admin',reviewed_at=now(),review_note='Matched exact amount and time: ${provider}',provider_reference='${provider}' WHERE order_id=${id} AND status='submitted'`;
+ await reject("INSERT INTO payment_claim(order_id,reference_number,amount_cents,submitted_by,reported_paid_at,qr_sha256) VALUES(8,'BADAMOUNT',0,1,now(),repeat('a',64))");
+ await reject("INSERT INTO payment_claim(order_id,reference_number,amount_cents,submitted_by,reported_paid_at,qr_sha256) VALUES(8,'BADOWNER',100,2,now(),repeat('a',64))");
+ await reject("INSERT INTO payment_claim(order_id,reference_number,amount_cents,submitted_by,reported_paid_at,qr_sha256) VALUES(8,'BADTIME1',100,1,now()+interval '1 day',repeat('a',64))");
+ await db.exec(claim(1,'PAYER123'));ok((await db.query('SELECT status FROM payments WHERE booking_id=1')).rows[0].status==='To Pay');
+ await reject(claim(1,'OTHER123'));
+ await reject("UPDATE payment_claim SET reference_number='EDIT123' WHERE order_id=1");
+ await reject("UPDATE payment_claim SET amount_cents=101 WHERE order_id=1");
+ await reject('DELETE FROM payment_claim WHERE order_id=1');
+ await reject("UPDATE payment_claim SET status='reversed' WHERE order_id=1");
+ await reject("UPDATE payment_claim SET status='confirmed' WHERE order_id=1");
+ await reject("UPDATE payment_claim SET status='confirmed',reviewed_by=1,reviewed_role='admin',reviewed_at=now(),review_note='Bad reviewer',provider_reference='BAD123' WHERE order_id=1");
+ await reject("UPDATE payment_claim SET status='confirmed',reviewed_by=4,reviewed_role='admin',reviewed_at=now(),review_note='Suspended actor',provider_reference='BAD123' WHERE order_id=1");
+ await reject("UPDATE payment_claim SET status='confirmed',reviewed_by=2,reviewed_role='admin',reviewed_at=now(),review_note=NULL,provider_reference='BAD123' WHERE order_id=1");
+ await db.exec(confirm(1,'RECEIVED123'));
+ await reject("UPDATE payment_claim SET review_note='Tampered review' WHERE order_id=1");
+ await db.exec(claim(2,'PAYER123'));await reject(confirm(2,'RECEIVED456'));
+ await db.exec(claim(3,'DIFFERENT123'));await reject(confirm(3,'RECEIVED123'));
+ await db.exec("UPDATE payments SET status='Paid',gateway='qrph_staff',method='QRPH_VERIFIED',reference_number='RECEIVED123' WHERE booking_id=1");
+ await db.exec("UPDATE payment_claim SET status='reversed',reversed_by=3,reversed_at=now(),reversal_note='Refunded through provider: refund123' WHERE order_id=1");
+ await reject(confirm(2,'RECEIVED456'));await reject(confirm(3,'RECEIVED123'));
+ await reject("UPDATE payment_claim SET status='confirmed' WHERE order_id=1");
+ await db.exec(claim(4,'REJECT123'));
+ await db.exec("UPDATE payment_claim SET status='rejected',reviewed_by=2,reviewed_role='admin',reviewed_at=now(),review_note='No matching receipt found' WHERE order_id=4");
+ await db.exec(claim(4,'RETRY123'));checks++;
+ for(let i=0;i<5;i++){await db.exec(claim(5,'RATE000'+i));await db.exec("UPDATE payment_claim SET status='rejected',reviewed_by=2,reviewed_role='admin',reviewed_at=now(),review_note='Not found in dashboard' WHERE order_id=5 AND status='submitted'");}
+ await reject(claim(5,'RATE006'));
+ await db.exec("UPDATE bookings SET status='Pending' WHERE id=6");await reject(claim(6,'PENDING123'));
+ await db.exec(claim(7,'CHANGED123'));await db.exec('UPDATE bookings SET amount=2 WHERE id=7');await reject(confirm(7,'CHANGEDPAY123'));
+ await reject("INSERT INTO payment_qr_code VALUES(2,'image/png',decode('ff','hex'),repeat('a',64),3,now())");
+ await reject("UPDATE payment_qr_code SET image_bytes=decode(repeat('00',2097153),'hex') WHERE id=1");
+ const r=await db.query("SELECT relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='omg_staging' AND relname IN ('payment_claim','payment_qr_code')");ok(r.rows.length===2&&r.rows.every(x=>x.relrowsecurity));
+ await db.exec('SET ROLE anon');await reject('SELECT * FROM omg_staging.payment_claim');await reject('SELECT * FROM omg_staging.payment_qr_code');await db.exec('RESET ROLE');
+ await db.close();console.log(`PASS: ${checks} isolated PostgreSQL migration/integrity checks`);
+})().catch(e=>{console.error(e);process.exit(1)});
