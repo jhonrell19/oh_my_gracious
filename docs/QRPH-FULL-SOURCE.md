@@ -48,6 +48,47 @@ jobs:
 
 ````
 
+## Dockerfile
+
+[Open source](../Dockerfile)
+
+````dockerfile
+
+FROM php:8.3-apache
+
+RUN apt-get update && apt-get install -y \
+    git \
+    unzip \
+    libcurl4-openssl-dev \
+    libonig-dev \
+    libpq-dev libpng-dev libjpeg62-turbo-dev libwebp-dev \
+    && docker-php-ext-configure gd --with-jpeg --with-webp \
+    && docker-php-ext-install gd mysqli curl mbstring pdo_pgsql \
+    && a2enmod rewrite headers \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN sed -i 's/AllowOverride None/AllowOverride All/' /etc/apache2/apache2.conf
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+WORKDIR /var/www/html
+
+COPY . .
+
+RUN composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
+
+RUN sed -i 's/Listen 80/Listen 10000/' /etc/apache2/ports.conf \
+    && sed -i 's/:80>/:10000>/' /etc/apache2/sites-available/000-default.conf
+
+RUN mkdir -p uploads/designs /tmp/omg-private \
+    && chown -R www-data:www-data uploads /tmp/omg-private
+
+EXPOSE 10000
+
+CMD ["/bin/sh", "/var/www/html/deploy/render-entrypoint.sh"]
+
+````
+
 ## admin-bookings.php
 
 [Open source](../admin-bookings.php)
@@ -275,6 +316,30 @@ function notifyActiveStaff(
 
 ````
 
+## backend/payment-integrity.php
+
+[Open source](../backend/payment-integrity.php)
+
+````php
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/qrph-helper.php';
+/** Financial/release decisions never rely on a customer's report or status alone. */
+function paymentIsVerified($conn,array $p,bool $allowSandbox=false): bool {
+ if(($p['status']??'')!=='Paid')return false;
+ $id=(int)$p['booking_id'];$gateway=(string)($p['gateway']??'');
+ if($gateway==='manual')return in_array($p['method']??'',['Cash','Pay at Salon'],true)&&(int)($p['verified_by']??0)>0;
+ if($gateway==='qrph_staff')return ($p['method']??'')==='QRPH_VERIFIED'&&qrphTablesReady($conn)&&(bool)facultyQuery($conn,"SELECT id FROM payment_claim WHERE order_id=? AND status='confirmed' AND provider_reference=? AND amount_cents=?",[$id,(string)($p['reference_number']??''),(int)round((float)$p['amount']*100)]);
+ if($gateway==='paymongo'){
+  $mode=paymentMode($conn,$id,$gateway);
+  if($mode!=='live'&&!($allowSandbox&&$mode==='test'))return false;
+  return (bool)facultyQuery($conn,'SELECT event_key FROM payment_webhook_events WHERE booking_id=? AND payment_id=? AND amount_centavos=?',[$id,(string)($p['reference_number']??''),(int)round((float)$p['amount']*100)]);
+ }
+ return false;
+}
+
+````
+
 ## backend/paymongo-helper.php
 
 [Open source](../backend/paymongo-helper.php)
@@ -410,6 +475,197 @@ function friendlyPaymongoMethod(string $sourceType): string
         'grab_pay'=>'GrabPay', 'shopee_pay','shopeepay'=>'ShopeePay', default=>'PayMongo',
     };
 }
+
+````
+
+## backend/qrph-claim.php
+
+[Open source](../backend/qrph-claim.php)
+
+````php
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/authorization.php';require_once __DIR__.'/csrf.php';require_once __DIR__.'/qrph-helper.php';require_once __DIR__.'/notification-helper.php';
+requireCustomer();qrphRequirePost();
+try{
+ if(!qrphEnabled($conn))throw new DomainException('QR payment is not available.');
+ $id=(int)($_POST['booking_id']??0);$ref=qrphReference((string)($_POST['reference_number']??''));$uid=(int)$_SESSION['user_id'];
+ $raw=(string)($_POST['reported_paid_at']??'');$time=DateTimeImmutable::createFromFormat('!Y-m-d\TH:i',$raw,new DateTimeZone('Asia/Manila'));
+ if(!$time||$time->format('Y-m-d\TH:i')!==$raw||$time->getTimestamp()>time()+300)throw new DomainException('Enter the payment time shown in your app (Philippine time).');
+ $conn->begin_transaction();
+ $b=facultyQuery($conn,'SELECT * FROM bookings WHERE id=? AND user_id=? FOR UPDATE',[$id,$uid])[0]??null;
+ $p=facultyQuery($conn,'SELECT * FROM payments WHERE booking_id=? FOR UPDATE',[$id])[0]??null;
+ if(!$b||!$p||!qrphEligible($b,$p))throw new DomainException('Only your approved, unpaid fixed-price booking can use QR payment.');
+ $due=qrphDue($conn,$b,$p);
+ $qr=facultyQuery($conn,'SELECT sha256 FROM payment_qr_code WHERE id=1')[0];
+ if(!hash_equals($qr['sha256'],(string)($_POST['qr_sha256']??'')))throw new DomainException('The salon QR changed. Contact staff if you already paid the previous QR; do not pay again.');
+ $existing=qrphLatestClaim($conn,$id);
+ if($existing&&$existing['status']==='submitted'){$conn->commit();redirectTo('qrph-payment.php?id='.$id);}
+ $recent=facultyQuery($conn,"SELECT count(*) n FROM payment_claim WHERE order_id=? AND submitted_at>=now()-interval '24 hours'",[$id]);
+ if((int)$recent[0]['n']>=5)throw new DomainException('Maximum five reports per booking in 24 hours. Contact the salon.');
+ $row=facultyQuery($conn,"INSERT INTO payment_claim(order_id,reference_number,amount_cents,submitted_by,reported_paid_at,qr_sha256) VALUES(?,?,?,?,?,?) RETURNING id",[$id,$ref,$due,$uid,$time->format(DATE_ATOM),$qr['sha256']]);
+ audit($conn,'qrph_claim_submitted','payment_claim',(int)$row[0]['id'],['booking_id'=>$id,'amount_cents'=>$due]);
+ notifyActiveStaff($conn,'QR Ph payment to check','Booking #'.$id.' has a payment report awaiting verification.','qrph-review.php');
+ $conn->commit();redirectTo('qrph-payment.php?id='.$id);
+}catch(Throwable $e){$conn->rollback();qrphFailure($e,'booking-history.php');}
+
+````
+
+## backend/qrph-helper.php
+
+[Open source](../backend/qrph-helper.php)
+
+````php
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/faculty.php';
+require_once __DIR__.'/qrph-rules.php';
+function qrphTablesReady($conn): bool {
+    static $ready;
+    if($ready!==null)return $ready;
+    if(!($conn instanceof PgMysqliConnection)||!facultyReady($conn))return $ready=false;
+    $r=facultyQuery($conn,"SELECT count(*) n FROM information_schema.tables WHERE table_schema=current_schema() AND table_name IN ('payment_claim','payment_qr_code')");
+    return $ready=(int)$r[0]['n']===2;
+}
+function qrphEnabled($conn): bool {return qrphTablesReady($conn)&&(bool)facultyQuery($conn,'SELECT id FROM payment_qr_code WHERE id=1');}
+function qrphOpenClaim($conn,int $id): bool {return qrphTablesReady($conn)&&(bool)facultyQuery($conn,"SELECT id FROM payment_claim WHERE order_id=? AND status='submitted'",[$id]);}
+function qrphLatestClaim($conn,int $id): ?array {return qrphTablesReady($conn)?(facultyQuery($conn,'SELECT * FROM payment_claim WHERE order_id=? ORDER BY id DESC LIMIT 1',[$id])[0]??null):null;}
+function qrphDue($conn,array $b,array $p): int {
+    $total=(int)round((float)$b['amount']*100);$terms=bookingTerms($conn,(int)$b['id']);
+    $due=$terms?(int)$terms['deposit_centavos']:$total;
+    if($due<=0||($terms&&(int)$terms['total_centavos']!==$total)||(int)round((float)$p['amount']*100)!==$due)throw new DomainException('The fee changed. Ask the salon to reconcile it before paying.');
+    return $due;
+}
+function qrphEligible(array $b,array $p): bool {return $b['status']==='Approved'&&empty($b['amount_is_estimate'])&&$p['status']==='To Pay'&&in_array($p['gateway'],['manual','qrph_staff'],true);}
+// Single salon: active receptionist and owner accounts have salon-wide review scope.
+// requireLogin rechecks current role, active state, session and staff MFA on each request.
+function qrphRequireStaff(): void {requireLogin();if(!in_array($_SESSION['role']??'',['admin','super_admin'],true)){http_response_code(403);exit('Access denied.');}}
+function qrphRequirePost(): void {if(($_SERVER['REQUEST_METHOD']??'')!=='POST'){header('Allow: POST');http_response_code(405);exit;}verifyCsrf();}
+function qrphFailure(Throwable $e,string $page): never {
+    error_log('QR Ph action failed ('.get_class($e).').');
+    $msg=$e instanceof DomainException?$e->getMessage():'The action was not saved. The claim may already be reviewed, the reference reused, or the booking changed. Refresh and check.';
+    redirectTo($page.'?error='.urlencode($msg));
+}
+
+````
+
+## backend/qrph-image.php
+
+[Open source](../backend/qrph-image.php)
+
+````php
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/authorization.php';require_once __DIR__.'/csrf.php';require_once __DIR__.'/qrph-helper.php';
+header('Cache-Control: private, no-store');header('X-Content-Type-Options: nosniff');requireLogin();
+if(!qrphTablesReady($conn)){http_response_code(404);exit;}
+if($_SERVER['REQUEST_METHOD']==='GET'){
+ $row=facultyQuery($conn,"SELECT mime,encode(image_bytes,'hex') image_hex FROM payment_qr_code WHERE id=1")[0]??null;
+ if(!$row){http_response_code(404);exit;}
+ $bytes=hex2bin($row['image_hex']);header('Content-Type: '.$row['mime']);header('Content-Length: '.strlen($bytes));
+ if(isset($_GET['download'])){ $ext=['image/png'=>'png','image/jpeg'=>'jpg','image/webp'=>'webp'][$row['mime']];header('Content-Disposition: attachment; filename="salon-qr.'.$ext.'"');}
+ echo $bytes;exit;
+}
+requireSuperAdmin();qrphRequirePost();
+try{
+ $file=$_FILES['qr_image']??null;
+ if(!$file||$file['error']!==UPLOAD_ERR_OK||!is_uploaded_file($file['tmp_name']))throw new DomainException('Choose a PNG, JPEG or WebP image up to 2 MB.');
+ $bytes=file_get_contents($file['tmp_name'],false,null,0,2097153);$mime=qrphImageMime($bytes);
+ $info=getimagesizefromstring($bytes);
+ if(!$info||$info['mime']!==$mime||$info[0]>4096||$info[1]>4096||$info[0]*$info[1]>12000000)throw new DomainException('Use a valid QR image up to 4096 pixels per side.');
+ if(!function_exists('imagecreatefromstring'))throw new DomainException('Image processing is unavailable. Contact the owner.');
+ $im=@imagecreatefromstring($bytes);if(!$im)throw new DomainException('The image could not be decoded.');
+ imagealphablending($im,false);imagesavealpha($im,true);ob_start();imagepng($im);$clean=ob_get_clean();imagedestroy($im);
+ if(strlen($clean)>2097152)throw new DomainException('The processed QR is larger than 2 MB. Use a smaller image.');
+ $hash=hash('sha256',$clean);$conn->begin_transaction();
+ facultyQuery($conn,"INSERT INTO payment_qr_code(id,mime,image_bytes,sha256,updated_by) VALUES(1,'image/png',decode(?,'hex'),?,?) ON CONFLICT(id) DO UPDATE SET mime=EXCLUDED.mime,image_bytes=EXCLUDED.image_bytes,sha256=EXCLUDED.sha256,updated_by=EXCLUDED.updated_by,updated_at=now()",[bin2hex($clean),$hash,(int)$_SESSION['user_id']]);
+ audit($conn,'qrph_image_uploaded','payment_qr_code',1,['sha256'=>$hash]);$conn->commit();redirectTo('qrph-settings.php?saved=1');
+}catch(Throwable $e){$conn->rollback();qrphFailure($e,'qrph-settings.php');}
+
+````
+
+## backend/qrph-review.php
+
+[Open source](../backend/qrph-review.php)
+
+````php
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/authorization.php';require_once __DIR__.'/csrf.php';require_once __DIR__.'/qrph-helper.php';require_once __DIR__.'/notification-helper.php';
+qrphRequireStaff();qrphRequirePost();
+try{
+ if(!qrphTablesReady($conn))throw new DomainException('QR verification is unavailable.');
+ $id=(int)($_POST['claim_id']??0);$action=(string)($_POST['action']??'');$note=qrphNote((string)($_POST['note']??''));$uid=(int)$_SESSION['user_id'];$role=(string)$_SESSION['role'];
+ $conn->begin_transaction();
+ $link=facultyQuery($conn,'SELECT order_id FROM payment_claim WHERE id=?',[$id])[0]??null;
+ if(!$link)throw new DomainException('Claim not found.');$bid=(int)$link['order_id'];
+ $b=facultyQuery($conn,'SELECT * FROM bookings WHERE id=? FOR UPDATE',[$bid])[0];
+ $p=facultyQuery($conn,'SELECT * FROM payments WHERE booking_id=? FOR UPDATE',[$bid])[0];
+ $c=facultyQuery($conn,'SELECT * FROM payment_claim WHERE id=? FOR UPDATE',[$id])[0];
+ if(!qrphMayReview($role,$c['status'],$action))throw new DomainException('This claim has already been reviewed or this action is not allowed.');
+ if((int)$b['user_id']!==(int)$c['submitted_by'])throw new DomainException('Booking ownership changed; escalate to the owner.');
+ $due=qrphDue($conn,$b,$p);
+ if((int)$c['amount_cents']!==$due)throw new DomainException('The amount changed. Reconcile the booking before reviewing this claim.');
+ if($action==='confirm'){
+  if(!qrphEligible($b,$p))throw new DomainException('The booking is no longer approved and unpaid.');
+  $provider=qrphProviderReference((string)($_POST['provider_reference']??''));
+  if(!str_contains(qrphReferenceText($note),$provider))throw new DomainException('Include the receiving dashboard transaction ID in the review note too.');
+  facultyQuery($conn,"UPDATE payment_claim SET status='confirmed',reviewed_by=?,reviewed_role=?,reviewed_at=now(),review_note=?,provider_reference=? WHERE id=?",[$uid,$role,$note,$provider,$id]);
+  facultyQuery($conn,"UPDATE payments SET status='Paid',method='QRPH_VERIFIED',gateway='qrph_staff',reference_number=?,paid_at=now(),verified_by=? WHERE booking_id=?",[$provider,$uid,$bid]);
+  facultyQuery($conn,"UPDATE bookings SET payment_status='Paid',payment_method='QRPH_VERIFIED',payment_reference=? WHERE id=?",[$provider,$bid]);
+  $total=(int)round((float)$b['amount']*100);
+  facultyQuery($conn,"INSERT INTO faculty_booking_terms(booking_id,total_centavos,deposit_centavos,payment_mode) VALUES(?,?,?,'live') ON CONFLICT(booking_id) DO UPDATE SET payment_mode='live'",[$bid,$total,$due]);
+  $message='Staff verified your QR Ph payment for booking #'.$bid.'. Your receipt is available.';
+ }elseif($action==='reject'){
+  if(!in_array($b['status'],['Pending','Approved','Checked-in','Completed','Cancelled','Rejected','No-show'],true)||$p['status']==='Paid')throw new DomainException('The booking changed. Reconcile it before rejecting.');
+  facultyQuery($conn,"UPDATE payment_claim SET status='rejected',reviewed_by=?,reviewed_role=?,reviewed_at=now(),review_note=? WHERE id=?",[$uid,$role,$note,$id]);
+  $message='Your QR Ph report for booking #'.$bid.' was not confirmed. See the staff note before resubmitting; do not pay again without checking.';
+ }else{
+  if($p['status']!=='Paid'||$p['method']!=='QRPH_VERIFIED'||$p['gateway']!=='qrph_staff'||$p['reference_number']!==$c['provider_reference'])throw new DomainException('The confirmed payment no longer matches this claim.');
+  $terms=bookingTerms($conn,$bid);if((int)($terms['balance_paid_cents']??0)>0)throw new DomainException('A salon balance was collected. Reconcile that balance before reversal.');
+  facultyQuery($conn,"UPDATE payment_claim SET status='reversed',reversed_by=?,reversed_at=now(),reversal_note=? WHERE id=?",[$uid,$note,$id]);
+  facultyQuery($conn,"UPDATE payments SET status='To Pay',method='QRPH_REVERSED',paid_at=NULL,verified_by=NULL WHERE booking_id=?",[$bid]);
+  facultyQuery($conn,"UPDATE bookings SET payment_status='To Pay',payment_method='QRPH_REVERSED' WHERE id=?",[$bid]);
+  $message='The QR Ph confirmation for booking #'.$bid.' was reversed. View the staff explanation and contact the salon before paying again.';
+ }
+ audit($conn,'qrph_'.$action,'payment_claim',$id,['booking_id'=>$bid,'amount_cents'=>$due]);
+ createNotification($conn,(int)$b['user_id'],'QR Ph payment update',$message,'qrph-payment.php?id='.$bid);
+ $conn->commit();redirectTo('qrph-review.php?saved=1');
+}catch(Throwable $e){$conn->rollback();qrphFailure($e,'qrph-review.php');}
+function qrphReferenceText(string $note): string {return preg_replace('/[^A-Z0-9]/','',strtoupper($note));}
+
+````
+
+## backend/qrph-rules.php
+
+[Open source](../backend/qrph-rules.php)
+
+````php
+<?php
+declare(strict_types=1);
+function qrphReference(string $value,int $min=6,int $max=40): string {
+    $value=strtoupper(preg_replace('/[\s-]+/u','',trim($value))??'');
+    if(!preg_match('/^[A-Z0-9]{'.$min.','.$max.'}$/D',$value))throw new DomainException('Enter a valid reference: '.$min.'–'.$max.' letters or digits.');
+    return $value;
+}
+function qrphImageMime(string $bytes): string {
+    if(strlen($bytes)<12||strlen($bytes)>2097152)throw new DomainException('Upload an image no larger than 2 MB.');
+    if(str_starts_with($bytes,"\x89PNG\r\n\x1a\n"))return 'image/png';
+    if(str_starts_with($bytes,"\xff\xd8\xff"))return 'image/jpeg';
+    if(substr($bytes,0,4)==='RIFF'&&substr($bytes,8,4)==='WEBP')return 'image/webp';
+    throw new DomainException('Only PNG, JPEG and WebP images are accepted.');
+}
+function qrphMayReview(string $role,string $status,string $action): bool {
+    return in_array($role,['admin','super_admin'],true)&&(($status==='submitted'&&in_array($action,['confirm','reject'],true))||($status==='confirmed'&&$action==='reverse'));
+}
+function qrphPaymentStatus(string $action): string {
+    return match($action){'confirm'=>'Paid','reverse'=>'To Pay',default=>'To Pay'};
+}
+function qrphNote(string $note): string {
+    $note=trim($note);if(mb_strlen($note)<5||mb_strlen($note)>500)throw new DomainException('Write a review note of 5–500 characters.');return $note;
+}
+
+function qrphProviderReference(string $value): string {return qrphReference(str_replace('_','',$value),5,100);}
 
 ````
 
@@ -719,6 +975,91 @@ $terms=bookingTerms($conn,(int)$b['id']);?><tr>
 
 ````
 
+## docs/QRPH-ROLLOUT.md
+
+[Open source](../docs/QRPH-ROLLOUT.md)
+
+````markdown
+# Staff-verified QR Ph payments
+
+## What this implementation does
+
+This is the existing Oh My Gracious PHP/Supabase application, not a replacement checkout provider. The customer transfers money in their own payment app; the website cannot detect the transfer automatically. An active receptionist or owner checks the salon receiving account and confirms the report. No gateway API call is made by this flow, and no real transfer was made during development.
+
+The salon is a single-tenant application: active `admin` and `super_admin` users have salon-wide review scope. The existing session, MFA and active-account checks run on every request. Customers can see only their own booking and report. If the application later becomes multi-salon, add tenant IDs and scope predicates before sharing staff accounts across salons.
+
+Payment confirmation is restricted to approved, unpaid fixed-price bookings. The amount is the server-stored current amount due: the full fee when deposits are disabled, or the initial deposit snapshot when enabled. Staff cannot edit the amount while reviewing. A fee or ownership change requires reconciliation before review. `To Pay` is the application's existing equivalent of Unpaid; reversal uses `To Pay` plus `QRPH_REVERSED` without reopening a completed/cancelled appointment.
+
+Payer reference and receiving-provider transaction ID are different fields. Both are normalized and protected against reuse after confirmation **or reversal**. Staff must put the receiving ID in both its field and the verification note. This prevents confirming the same received transaction using two different payer references. It cannot prove that a staff member actually inspected the dashboard; that remains their responsibility.
+
+## Files (complete source)
+
+| File | Purpose |
+|---|---|
+| `supabase/migrations/20261202150207_staff_verified_qrph.sql` | Additive tables, RLS, constraints, partial unique indexes, immutable history trigger |
+| `backend/qrph-rules.php` | Reference, image signature, note and transition validation |
+| `backend/qrph-helper.php` | Feature readiness, booking amount/ownership helpers and staff guards |
+| `backend/qrph-image.php` | Signed-in GET/download and owner-only POST upload |
+| `backend/qrph-claim.php` | Customer POST report, no financial status update |
+| `backend/qrph-review.php` | Staff POST confirm/reject/reverse in one transaction with audit and notification |
+| `backend/payment-integrity.php` | Evidence checks for real collections and completion |
+| `qrph-payment.php` | Customer status page and payment dialog |
+| `qrph-review.php` | Staff queue, matching instructions and review controls |
+| `qrph-settings.php` | Owner upload, replacement and preview |
+| `tests/qrph-rules.php` | PHP rules and endpoint guard tests |
+| `tests/qrph-db.cjs` | Isolated PostgreSQL migration/invariant tests; never contacts Supabase |
+
+Integration changes are in `booking-history.php`, `admin-bookings.php`, `payment-settings.php`, `receipt.php`, `backend/cancel-booking.php`, `backend/paymongo-helper.php`, `backend/update-booking-status.php`, `backend/record-balance.php`, `backend/faculty.php`, and `backend/notification-helper.php`. The notification helper now accepts the existing PostgreSQL adapter as well as MySQL; its former MySQL-only type would throw on Supabase transactions.
+
+All complete files can be opened from the PR branch, using GitHub's **View file** / **Raw** actions. No credentials or QR image are committed.
+
+## Deploy and setup
+
+1. Review this change and back up the database. The prior faculty migration is a dependency. The target is the already verified `omg_staging` schema; despite the name, this is the connected salon schema, so do not assume it is disposable.
+2. Obtain separate production migration approval. Apply the migration through the established migration process. Do not run the isolated test fixture against production. The migration may be applied twice; existing claims are never reset.
+3. Run the tests and review CI before merging. A master merge may automatically deploy on Render. Verify build completion before use. PostgreSQL and PHP GD are required; the existing Dockerfile installs them. This feature remains unavailable on the old MySQL path.
+4. Owner: Payments > Staff-verified QR Ph setup. Upload the real receiving QR (PNG/JPEG/WebP up to 2 MB). The server checks signatures and decodes/re-encodes to PNG, rejects oversized dimensions, stores bytes/hash in the private database, and serves them only to authenticated users with `Cache-Control: private, no-store` and `nosniff`.
+5. Scan the preview from another phone and verify the receiving business/account name. Ensure the provider permits this receiving QR and supports the rehearsal amount. Replacing a QR does not erase existing claims; keep access to the old receiving dashboard.
+6. Customer: Booking History > approved unpaid booking > Pay Online. Save/scan QR, pay exact amount, report payer reference and payment time in Philippine time. Status stays unpaid and displays waiting for staff.
+7. Staff: Appointments > QR Ph payment to check. Check the authenticated receiving transaction list. Match exact amount/time; payer reference may differ from receiving Ref Num. If ambiguous, investigate rather than confirming. Enter receiving transaction ID and a 5–500 character note containing that ID, then Confirm.
+8. The customer gets an in-app update and verified receipt. Rejection shows the note and allows another report (maximum five per booking per rolling 24 hours). Reversal preserves the original confirmation and reason, reserves both references permanently, and marks the payment unpaid. **It does not execute a refund.** Reconcile any separately collected balance before reversal; this flow refuses to erase that balance silently.
+
+## Rehearsal with an explicitly authorized real transfer
+
+- Upload and inspect the receiving QR; verify recipient identity.
+- Create a dedicated temporary test service priced at PHP 1, if the receiving provider permits that amount. Prefer this over repricing a real service. Record the original settings first. Existing booked fees are snapshots and will not change when the catalog changes.
+- Make a new customer booking for that service and have staff approve it. Keep deposits disabled, or confirm that the amount shown is PHP 1.
+- From another phone/account, pay PHP 1 and keep the successful app receipt. Do not assume an unregistered account has unrestricted payment capabilities; check the receiving account itself.
+- Submit the reference and payment time. Verify that it is still unpaid while waiting.
+- Staff locate the actual incoming PHP 1 credit, match time/amount, enter the receiving transaction ID in both field and note, and confirm.
+- Verify receipt, audit log, notification, and live report. Retry the reference on another booking: confirmation must fail.
+- If rehearsing reversal, first perform/verify any refund separately through the provider, then record the reason/reference. The website does not move money back.
+- Restore original real service fees/settings, or deactivate the temporary PHP 1 service. Preserve the payment and audit history; never delete evidence to tidy a demonstration.
+
+## Automated tests
+
+Preparation results: PHP syntax/JavaScript parsing passed; existing rule suites passed; 31 QR Ph PHP checks and 30 isolated PostgreSQL checks passed. A 390px mobile headless Chromium fixture verified the QR dialog, exact amount, Save QR link and single report POST. Its submission was stubbed: no real transfer or production claim was made.
+
+```sh
+php tests/qrph-rules.php
+npm install --no-save --package-lock=false --ignore-scripts @electric-sql/pglite@0.3.14
+node tests/qrph-db.cjs
+```
+
+The isolated test applies the migration twice and checks duplicate submitted claims, reused payer and provider references (including after reversal), immutable fields/reviews, no DELETE, invalid transitions, reviewer/role requirements, positive/current fees, rate limits, singleton/size rules, RLS and anonymous denial. Real receiving-account matching, actual PHP/PostgreSQL integration and actual money transfer still need the rehearsal; unit/database tests cannot certify those.
+
+## Reporting and release behavior
+
+Live collections and appointment completion require evidence of recorded staff cash, a verified live gateway event, or a confirmed QR claim matching the payment. Completion also requires the full service balance. Sandbox receipts remain explicitly labeled TEST, and sandbox reports are separate; sandbox money cannot authorize a real completion. Historical online records with missing trusted metadata are not automatically promoted to live revenue. This is intentional: reconcile them before relying on their financial status.
+
+## Rollback and gateway upgrade
+
+Rollback by hiding the new UI/deploying the prior code **after reconciling submitted QR reports**. Retain the two tables and audit trigger; do not delete claims, reset references, or reinterpret QRPH_VERIFIED as an unverified manual payment. Prefer a forward fix if real QR receipts already exist.
+
+Once the business has the provider's required registration/verification and live API keys, use the existing server-created Checkout and signed webhook flow. Keep QR Ph as an explicit fallback, with one selected payment route per booking. Never allow an open gateway checkout and a submitted manual claim to race. This branch blocks gateway/cash/cancellation actions while a QR report is submitted and only accepts QR reports when the stored payment is not an initiated gateway payment. Never derive Paid from a return URL or customer flag.
+
+````
+
 ## payment-settings.php
 
 [Open source](../payment-settings.php)
@@ -950,323 +1291,6 @@ header('Cache-Control: no-store, private');header('Referrer-Policy: no-referrer'
 
 ````
 
-## receipt.php
-
-[Open source](../receipt.php)
-
-````php
-<?php
-require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';require_once __DIR__.'/backend/faculty.php';requireLogin();$id=(int)($_GET['id']??0);if($id<=0)redirectTo(roleRedirect((string)$_SESSION['role']));
-if(isCustomer()){$s=$conn->prepare("SELECT b.*,p.method,p.status payment_record_status,p.reference_number,p.paid_at,p.amount collected_amount,p.gateway,p.verified_by FROM bookings b JOIN payments p ON p.booking_id=b.id WHERE b.id=? AND b.user_id=? AND p.status='Paid' LIMIT 1");$uid=(int)$_SESSION['user_id'];$s->bind_param('ii',$id,$uid);}elseif(isRegularAdmin()||isSuperAdmin()){$s=$conn->prepare("SELECT b.*,p.method,p.status payment_record_status,p.reference_number,p.paid_at,p.amount collected_amount,p.gateway,p.verified_by FROM bookings b JOIN payments p ON p.booking_id=b.id WHERE b.id=? AND p.status='Paid' LIMIT 1");$s->bind_param('i',$id);}else exit('Access denied.');$s->execute();$b=$s->get_result()->fetch_assoc();if(!$b)exit('Paid receipt not found.');$items=$conn->prepare('SELECT service_name,unit_price,quantity,line_total,duration_minutes FROM booking_items WHERE booking_id=? ORDER BY id');$items->bind_param('i',$id);$items->execute();$rows=$items->get_result();
-require_once __DIR__.'/backend/payment-integrity.php';
-$proof=['booking_id'=>$id,'status'=>$b['payment_record_status'],'amount'=>$b['collected_amount'],'gateway'=>$b['gateway'],'method'=>$b['method'],'verified_by'=>$b['verified_by'],'reference_number'=>$b['reference_number']];
-if(!paymentIsVerified($conn,$proof,true)){http_response_code(409);exit('Verified payment evidence is required for this receipt. Please contact the salon.');}
-$terms=bookingTerms($conn,$id);$balancePaid=(int)($terms['balance_paid_cents']??0)/100;$paid=(float)$b['collected_amount']+$balancePaid;$remaining=max(0,(float)$b['amount']-$paid);$mode=$terms['payment_mode']??($b['gateway']==='manual'?'live':'unknown');
-?>
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Receipt #<?= (int)$id?> | Oh My Gracious</title><link rel="stylesheet" href="css/style.css"><style>@media print{.no-print{display:none!important}.receipt{box-shadow:none;border:0}.navbar{display:none}body{background:#fff}}</style></head><body><header class="navbar no-print"><div class="logo"><img src="assets/oh-my-gracious-logo.png" class="salon-logo-image" alt="" loading="eager"><span class="salon-brand-title">Oh My Gracious</span></div><nav><a href="javascript:history.back()">Back</a><button class="btn primary small" onclick="print()">Print Receipt</button></nav></header><main class="page-wrap narrow"><section class="panel receipt"><div class="section-heading"><div><p class="eyebrow">PAYMENT RECEIPT</p><div class="receipt-salon-brand"><img src="assets/oh-my-gracious-logo.png" alt="Oh My Gracious salon logo"><h1>Oh My Gracious</h1></div><p>Receipt #<?= (int)$id?></p></div><div><strong><?= $remaining>0?'DEPOSIT PAID':'PAID' ?></strong><br><small><?=h($b['paid_at']?:$b['completed_at']?:$b['created_at'])?></small></div></div><?php if($mode!=='live'):?><p class="alert warning"><?= $mode==='test'?'TEST PAYMENT — no real funds collected.':'Historical payment mode not classified. Verify with the owner.' ?></p><?php endif;?><p>Service total: ₱<?=number_format((float)$b['amount'],2)?> · Initial payment: ₱<?=number_format((float)$b['collected_amount'],2)?> · Balance paid: ₱<?=number_format($balancePaid,2)?> · Remaining: ₱<?=number_format($remaining,2)?></p><?php if($balancePaid>0):?><p>Balance received at salon: <?=h($terms['balance_paid_at'])?></p><?php endif;?><hr><div class="form-grid two"><p><strong>Customer</strong><br><?=h($b['full_name'])?><br><?=h($b['email'])?></p><p><strong>Appointment</strong><br><?=h(date('M j, Y',strtotime($b['booking_date'])))?><br><?=h(date('g:i A',strtotime($b['booking_time'])))?></p></div><div class="table-scroll"><table><thead><tr><th>Service</th><th>Qty</th><th>Duration</th><th>Amount</th></tr></thead><tbody><?php while($i=$rows->fetch_assoc()):?><tr><td><?=h($i['service_name'])?></td><td><?= (int)$i['quantity']?></td><td><?= (int)$i['duration_minutes']>0?(int)$i['duration_minutes'].' min':'Varies'?></td><td>₱<?=number_format((float)$i['line_total'],2)?></td></tr><?php endwhile;?></tbody></table></div><div class="booking-summary" style="margin-top:18px"><div><span>Payment Method</span><strong><?=h($b['method'])?></strong></div><div><span>Total Paid</span><strong>₱<?=number_format($paid,2)?></strong></div></div><?php if($b['reference_number']):?><p><strong><?=($b['method']==='GCash'?'GCash via PayMongo payment reference':'Payment reference')?>:</strong> <?=h($b['reference_number'])?></p><?php endif;?><p class="field-help">For GCash transactions this is the verified PayMongo payment identifier, not necessarily the reference displayed inside the GCash app. Use it when contacting salon support. Online payments are normally non-refundable for customer-initiated cancellations, except as required by law.</p><p class="field-help">This system-generated receipt records payment captured by Oh My Gracious.</p></section></main><script src="js/site-ui.js?v=2" defer></script></body></html>
-
-````
-
-## backend/payment-integrity.php
-
-[Open source](../backend/payment-integrity.php)
-
-````php
-<?php
-declare(strict_types=1);
-require_once __DIR__.'/qrph-helper.php';
-/** Financial/release decisions never rely on a customer's report or status alone. */
-function paymentIsVerified($conn,array $p,bool $allowSandbox=false): bool {
- if(($p['status']??'')!=='Paid')return false;
- $id=(int)$p['booking_id'];$gateway=(string)($p['gateway']??'');
- if($gateway==='manual')return in_array($p['method']??'',['Cash','Pay at Salon'],true)&&(int)($p['verified_by']??0)>0;
- if($gateway==='qrph_staff')return ($p['method']??'')==='QRPH_VERIFIED'&&qrphTablesReady($conn)&&(bool)facultyQuery($conn,"SELECT id FROM payment_claim WHERE order_id=? AND status='confirmed' AND provider_reference=? AND amount_cents=?",[$id,(string)($p['reference_number']??''),(int)round((float)$p['amount']*100)]);
- if($gateway==='paymongo'){
-  $mode=paymentMode($conn,$id,$gateway);
-  if($mode!=='live'&&!($allowSandbox&&$mode==='test'))return false;
-  return (bool)facultyQuery($conn,'SELECT event_key FROM payment_webhook_events WHERE booking_id=? AND payment_id=? AND amount_centavos=?',[$id,(string)($p['reference_number']??''),(int)round((float)$p['amount']*100)]);
- }
- return false;
-}
-
-````
-
-## backend/qrph-claim.php
-
-[Open source](../backend/qrph-claim.php)
-
-````php
-<?php
-declare(strict_types=1);
-require_once __DIR__.'/authorization.php';require_once __DIR__.'/csrf.php';require_once __DIR__.'/qrph-helper.php';require_once __DIR__.'/notification-helper.php';
-requireCustomer();qrphRequirePost();
-try{
- if(!qrphEnabled($conn))throw new DomainException('QR payment is not available.');
- $id=(int)($_POST['booking_id']??0);$ref=qrphReference((string)($_POST['reference_number']??''));$uid=(int)$_SESSION['user_id'];
- $raw=(string)($_POST['reported_paid_at']??'');$time=DateTimeImmutable::createFromFormat('!Y-m-d\TH:i',$raw,new DateTimeZone('Asia/Manila'));
- if(!$time||$time->format('Y-m-d\TH:i')!==$raw||$time->getTimestamp()>time()+300)throw new DomainException('Enter the payment time shown in your app (Philippine time).');
- $conn->begin_transaction();
- $b=facultyQuery($conn,'SELECT * FROM bookings WHERE id=? AND user_id=? FOR UPDATE',[$id,$uid])[0]??null;
- $p=facultyQuery($conn,'SELECT * FROM payments WHERE booking_id=? FOR UPDATE',[$id])[0]??null;
- if(!$b||!$p||!qrphEligible($b,$p))throw new DomainException('Only your approved, unpaid fixed-price booking can use QR payment.');
- $due=qrphDue($conn,$b,$p);
- $qr=facultyQuery($conn,'SELECT sha256 FROM payment_qr_code WHERE id=1')[0];
- if(!hash_equals($qr['sha256'],(string)($_POST['qr_sha256']??'')))throw new DomainException('The salon QR changed. Contact staff if you already paid the previous QR; do not pay again.');
- $existing=qrphLatestClaim($conn,$id);
- if($existing&&$existing['status']==='submitted'){$conn->commit();redirectTo('qrph-payment.php?id='.$id);}
- $recent=facultyQuery($conn,"SELECT count(*) n FROM payment_claim WHERE order_id=? AND submitted_at>=now()-interval '24 hours'",[$id]);
- if((int)$recent[0]['n']>=5)throw new DomainException('Maximum five reports per booking in 24 hours. Contact the salon.');
- $row=facultyQuery($conn,"INSERT INTO payment_claim(order_id,reference_number,amount_cents,submitted_by,reported_paid_at,qr_sha256) VALUES(?,?,?,?,?,?) RETURNING id",[$id,$ref,$due,$uid,$time->format(DATE_ATOM),$qr['sha256']]);
- audit($conn,'qrph_claim_submitted','payment_claim',(int)$row[0]['id'],['booking_id'=>$id,'amount_cents'=>$due]);
- notifyActiveStaff($conn,'QR Ph payment to check','Booking #'.$id.' has a payment report awaiting verification.','qrph-review.php');
- $conn->commit();redirectTo('qrph-payment.php?id='.$id);
-}catch(Throwable $e){$conn->rollback();qrphFailure($e,'booking-history.php');}
-
-````
-
-## backend/qrph-helper.php
-
-[Open source](../backend/qrph-helper.php)
-
-````php
-<?php
-declare(strict_types=1);
-require_once __DIR__.'/faculty.php';
-require_once __DIR__.'/qrph-rules.php';
-function qrphTablesReady($conn): bool {
-    static $ready;
-    if($ready!==null)return $ready;
-    if(!($conn instanceof PgMysqliConnection)||!facultyReady($conn))return $ready=false;
-    $r=facultyQuery($conn,"SELECT count(*) n FROM information_schema.tables WHERE table_schema=current_schema() AND table_name IN ('payment_claim','payment_qr_code')");
-    return $ready=(int)$r[0]['n']===2;
-}
-function qrphEnabled($conn): bool {return qrphTablesReady($conn)&&(bool)facultyQuery($conn,'SELECT id FROM payment_qr_code WHERE id=1');}
-function qrphOpenClaim($conn,int $id): bool {return qrphTablesReady($conn)&&(bool)facultyQuery($conn,"SELECT id FROM payment_claim WHERE order_id=? AND status='submitted'",[$id]);}
-function qrphLatestClaim($conn,int $id): ?array {return qrphTablesReady($conn)?(facultyQuery($conn,'SELECT * FROM payment_claim WHERE order_id=? ORDER BY id DESC LIMIT 1',[$id])[0]??null):null;}
-function qrphDue($conn,array $b,array $p): int {
-    $total=(int)round((float)$b['amount']*100);$terms=bookingTerms($conn,(int)$b['id']);
-    $due=$terms?(int)$terms['deposit_centavos']:$total;
-    if($due<=0||($terms&&(int)$terms['total_centavos']!==$total)||(int)round((float)$p['amount']*100)!==$due)throw new DomainException('The fee changed. Ask the salon to reconcile it before paying.');
-    return $due;
-}
-function qrphEligible(array $b,array $p): bool {return $b['status']==='Approved'&&empty($b['amount_is_estimate'])&&$p['status']==='To Pay'&&in_array($p['gateway'],['manual','qrph_staff'],true);}
-// Single salon: active receptionist and owner accounts have salon-wide review scope.
-// requireLogin rechecks current role, active state, session and staff MFA on each request.
-function qrphRequireStaff(): void {requireLogin();if(!in_array($_SESSION['role']??'',['admin','super_admin'],true)){http_response_code(403);exit('Access denied.');}}
-function qrphRequirePost(): void {if(($_SERVER['REQUEST_METHOD']??'')!=='POST'){header('Allow: POST');http_response_code(405);exit;}verifyCsrf();}
-function qrphFailure(Throwable $e,string $page): never {
-    error_log('QR Ph action failed ('.get_class($e).').');
-    $msg=$e instanceof DomainException?$e->getMessage():'The action was not saved. The claim may already be reviewed, the reference reused, or the booking changed. Refresh and check.';
-    redirectTo($page.'?error='.urlencode($msg));
-}
-
-````
-
-## backend/qrph-image.php
-
-[Open source](../backend/qrph-image.php)
-
-````php
-<?php
-declare(strict_types=1);
-require_once __DIR__.'/authorization.php';require_once __DIR__.'/csrf.php';require_once __DIR__.'/qrph-helper.php';
-header('Cache-Control: private, no-store');header('X-Content-Type-Options: nosniff');requireLogin();
-if(!qrphTablesReady($conn)){http_response_code(404);exit;}
-if($_SERVER['REQUEST_METHOD']==='GET'){
- $row=facultyQuery($conn,"SELECT mime,encode(image_bytes,'hex') image_hex FROM payment_qr_code WHERE id=1")[0]??null;
- if(!$row){http_response_code(404);exit;}
- $bytes=hex2bin($row['image_hex']);header('Content-Type: '.$row['mime']);header('Content-Length: '.strlen($bytes));
- if(isset($_GET['download'])){ $ext=['image/png'=>'png','image/jpeg'=>'jpg','image/webp'=>'webp'][$row['mime']];header('Content-Disposition: attachment; filename="salon-qr.'.$ext.'"');}
- echo $bytes;exit;
-}
-requireSuperAdmin();qrphRequirePost();
-try{
- $file=$_FILES['qr_image']??null;
- if(!$file||$file['error']!==UPLOAD_ERR_OK||!is_uploaded_file($file['tmp_name']))throw new DomainException('Choose a PNG, JPEG or WebP image up to 2 MB.');
- $bytes=file_get_contents($file['tmp_name'],false,null,0,2097153);$mime=qrphImageMime($bytes);
- $info=getimagesizefromstring($bytes);
- if(!$info||$info['mime']!==$mime||$info[0]>4096||$info[1]>4096||$info[0]*$info[1]>12000000)throw new DomainException('Use a valid QR image up to 4096 pixels per side.');
- if(!function_exists('imagecreatefromstring'))throw new DomainException('Image processing is unavailable. Contact the owner.');
- $im=@imagecreatefromstring($bytes);if(!$im)throw new DomainException('The image could not be decoded.');
- imagealphablending($im,false);imagesavealpha($im,true);ob_start();imagepng($im);$clean=ob_get_clean();imagedestroy($im);
- if(strlen($clean)>2097152)throw new DomainException('The processed QR is larger than 2 MB. Use a smaller image.');
- $hash=hash('sha256',$clean);$conn->begin_transaction();
- facultyQuery($conn,"INSERT INTO payment_qr_code(id,mime,image_bytes,sha256,updated_by) VALUES(1,'image/png',decode(?,'hex'),?,?) ON CONFLICT(id) DO UPDATE SET mime=EXCLUDED.mime,image_bytes=EXCLUDED.image_bytes,sha256=EXCLUDED.sha256,updated_by=EXCLUDED.updated_by,updated_at=now()",[bin2hex($clean),$hash,(int)$_SESSION['user_id']]);
- audit($conn,'qrph_image_uploaded','payment_qr_code',1,['sha256'=>$hash]);$conn->commit();redirectTo('qrph-settings.php?saved=1');
-}catch(Throwable $e){$conn->rollback();qrphFailure($e,'qrph-settings.php');}
-
-````
-
-## backend/qrph-review.php
-
-[Open source](../backend/qrph-review.php)
-
-````php
-<?php
-declare(strict_types=1);
-require_once __DIR__.'/authorization.php';require_once __DIR__.'/csrf.php';require_once __DIR__.'/qrph-helper.php';require_once __DIR__.'/notification-helper.php';
-qrphRequireStaff();qrphRequirePost();
-try{
- if(!qrphTablesReady($conn))throw new DomainException('QR verification is unavailable.');
- $id=(int)($_POST['claim_id']??0);$action=(string)($_POST['action']??'');$note=qrphNote((string)($_POST['note']??''));$uid=(int)$_SESSION['user_id'];$role=(string)$_SESSION['role'];
- $conn->begin_transaction();
- $link=facultyQuery($conn,'SELECT order_id FROM payment_claim WHERE id=?',[$id])[0]??null;
- if(!$link)throw new DomainException('Claim not found.');$bid=(int)$link['order_id'];
- $b=facultyQuery($conn,'SELECT * FROM bookings WHERE id=? FOR UPDATE',[$bid])[0];
- $p=facultyQuery($conn,'SELECT * FROM payments WHERE booking_id=? FOR UPDATE',[$bid])[0];
- $c=facultyQuery($conn,'SELECT * FROM payment_claim WHERE id=? FOR UPDATE',[$id])[0];
- if(!qrphMayReview($role,$c['status'],$action))throw new DomainException('This claim has already been reviewed or this action is not allowed.');
- if((int)$b['user_id']!==(int)$c['submitted_by'])throw new DomainException('Booking ownership changed; escalate to the owner.');
- $due=qrphDue($conn,$b,$p);
- if((int)$c['amount_cents']!==$due)throw new DomainException('The amount changed. Reconcile the booking before reviewing this claim.');
- if($action==='confirm'){
-  if(!qrphEligible($b,$p))throw new DomainException('The booking is no longer approved and unpaid.');
-  $provider=qrphProviderReference((string)($_POST['provider_reference']??''));
-  if(!str_contains(qrphReferenceText($note),$provider))throw new DomainException('Include the receiving dashboard transaction ID in the review note too.');
-  facultyQuery($conn,"UPDATE payment_claim SET status='confirmed',reviewed_by=?,reviewed_role=?,reviewed_at=now(),review_note=?,provider_reference=? WHERE id=?",[$uid,$role,$note,$provider,$id]);
-  facultyQuery($conn,"UPDATE payments SET status='Paid',method='QRPH_VERIFIED',gateway='qrph_staff',reference_number=?,paid_at=now(),verified_by=? WHERE booking_id=?",[$provider,$uid,$bid]);
-  facultyQuery($conn,"UPDATE bookings SET payment_status='Paid',payment_method='QRPH_VERIFIED',payment_reference=? WHERE id=?",[$provider,$bid]);
-  $total=(int)round((float)$b['amount']*100);
-  facultyQuery($conn,"INSERT INTO faculty_booking_terms(booking_id,total_centavos,deposit_centavos,payment_mode) VALUES(?,?,?,'live') ON CONFLICT(booking_id) DO UPDATE SET payment_mode='live'",[$bid,$total,$due]);
-  $message='Staff verified your QR Ph payment for booking #'.$bid.'. Your receipt is available.';
- }elseif($action==='reject'){
-  if(!in_array($b['status'],['Pending','Approved','Checked-in','Completed','Cancelled','Rejected','No-show'],true)||$p['status']==='Paid')throw new DomainException('The booking changed. Reconcile it before rejecting.');
-  facultyQuery($conn,"UPDATE payment_claim SET status='rejected',reviewed_by=?,reviewed_role=?,reviewed_at=now(),review_note=? WHERE id=?",[$uid,$role,$note,$id]);
-  $message='Your QR Ph report for booking #'.$bid.' was not confirmed. See the staff note before resubmitting; do not pay again without checking.';
- }else{
-  if($p['status']!=='Paid'||$p['method']!=='QRPH_VERIFIED'||$p['gateway']!=='qrph_staff'||$p['reference_number']!==$c['provider_reference'])throw new DomainException('The confirmed payment no longer matches this claim.');
-  $terms=bookingTerms($conn,$bid);if((int)($terms['balance_paid_cents']??0)>0)throw new DomainException('A salon balance was collected. Reconcile that balance before reversal.');
-  facultyQuery($conn,"UPDATE payment_claim SET status='reversed',reversed_by=?,reversed_at=now(),reversal_note=? WHERE id=?",[$uid,$note,$id]);
-  facultyQuery($conn,"UPDATE payments SET status='To Pay',method='QRPH_REVERSED',paid_at=NULL,verified_by=NULL WHERE booking_id=?",[$bid]);
-  facultyQuery($conn,"UPDATE bookings SET payment_status='To Pay',payment_method='QRPH_REVERSED' WHERE id=?",[$bid]);
-  $message='The QR Ph confirmation for booking #'.$bid.' was reversed. View the staff explanation and contact the salon before paying again.';
- }
- audit($conn,'qrph_'.$action,'payment_claim',$id,['booking_id'=>$bid,'amount_cents'=>$due]);
- createNotification($conn,(int)$b['user_id'],'QR Ph payment update',$message,'qrph-payment.php?id='.$bid);
- $conn->commit();redirectTo('qrph-review.php?saved=1');
-}catch(Throwable $e){$conn->rollback();qrphFailure($e,'qrph-review.php');}
-function qrphReferenceText(string $note): string {return preg_replace('/[^A-Z0-9]/','',strtoupper($note));}
-
-````
-
-## backend/qrph-rules.php
-
-[Open source](../backend/qrph-rules.php)
-
-````php
-<?php
-declare(strict_types=1);
-function qrphReference(string $value,int $min=6,int $max=40): string {
-    $value=strtoupper(preg_replace('/[\s-]+/u','',trim($value))??'');
-    if(!preg_match('/^[A-Z0-9]{'.$min.','.$max.'}$/D',$value))throw new DomainException('Enter a valid reference: '.$min.'–'.$max.' letters or digits.');
-    return $value;
-}
-function qrphImageMime(string $bytes): string {
-    if(strlen($bytes)<12||strlen($bytes)>2097152)throw new DomainException('Upload an image no larger than 2 MB.');
-    if(str_starts_with($bytes,"\x89PNG\r\n\x1a\n"))return 'image/png';
-    if(str_starts_with($bytes,"\xff\xd8\xff"))return 'image/jpeg';
-    if(substr($bytes,0,4)==='RIFF'&&substr($bytes,8,4)==='WEBP')return 'image/webp';
-    throw new DomainException('Only PNG, JPEG and WebP images are accepted.');
-}
-function qrphMayReview(string $role,string $status,string $action): bool {
-    return in_array($role,['admin','super_admin'],true)&&(($status==='submitted'&&in_array($action,['confirm','reject'],true))||($status==='confirmed'&&$action==='reverse'));
-}
-function qrphPaymentStatus(string $action): string {
-    return match($action){'confirm'=>'Paid','reverse'=>'To Pay',default=>'To Pay'};
-}
-function qrphNote(string $note): string {
-    $note=trim($note);if(mb_strlen($note)<5||mb_strlen($note)>500)throw new DomainException('Write a review note of 5–500 characters.');return $note;
-}
-
-function qrphProviderReference(string $value): string {return qrphReference(str_replace('_','',$value),5,100);}
-
-````
-
-## docs/QRPH-ROLLOUT.md
-
-[Open source](../docs/QRPH-ROLLOUT.md)
-
-````markdown
-# Staff-verified QR Ph payments
-
-## What this implementation does
-
-This is the existing Oh My Gracious PHP/Supabase application, not a replacement checkout provider. The customer transfers money in their own payment app; the website cannot detect the transfer automatically. An active receptionist or owner checks the salon receiving account and confirms the report. No gateway API call is made by this flow, and no real transfer was made during development.
-
-The salon is a single-tenant application: active `admin` and `super_admin` users have salon-wide review scope. The existing session, MFA and active-account checks run on every request. Customers can see only their own booking and report. If the application later becomes multi-salon, add tenant IDs and scope predicates before sharing staff accounts across salons.
-
-Payment confirmation is restricted to approved, unpaid fixed-price bookings. The amount is the server-stored current amount due: the full fee when deposits are disabled, or the initial deposit snapshot when enabled. Staff cannot edit the amount while reviewing. A fee or ownership change requires reconciliation before review. `To Pay` is the application's existing equivalent of Unpaid; reversal uses `To Pay` plus `QRPH_REVERSED` without reopening a completed/cancelled appointment.
-
-Payer reference and receiving-provider transaction ID are different fields. Both are normalized and protected against reuse after confirmation **or reversal**. Staff must put the receiving ID in both its field and the verification note. This prevents confirming the same received transaction using two different payer references. It cannot prove that a staff member actually inspected the dashboard; that remains their responsibility.
-
-## Files (complete source)
-
-| File | Purpose |
-|---|---|
-| `supabase/migrations/20261202150207_staff_verified_qrph.sql` | Additive tables, RLS, constraints, partial unique indexes, immutable history trigger |
-| `backend/qrph-rules.php` | Reference, image signature, note and transition validation |
-| `backend/qrph-helper.php` | Feature readiness, booking amount/ownership helpers and staff guards |
-| `backend/qrph-image.php` | Signed-in GET/download and owner-only POST upload |
-| `backend/qrph-claim.php` | Customer POST report, no financial status update |
-| `backend/qrph-review.php` | Staff POST confirm/reject/reverse in one transaction with audit and notification |
-| `backend/payment-integrity.php` | Evidence checks for real collections and completion |
-| `qrph-payment.php` | Customer status page and payment dialog |
-| `qrph-review.php` | Staff queue, matching instructions and review controls |
-| `qrph-settings.php` | Owner upload, replacement and preview |
-| `tests/qrph-rules.php` | PHP rules and endpoint guard tests |
-| `tests/qrph-db.cjs` | Isolated PostgreSQL migration/invariant tests; never contacts Supabase |
-
-Integration changes are in `booking-history.php`, `admin-bookings.php`, `payment-settings.php`, `receipt.php`, `backend/cancel-booking.php`, `backend/paymongo-helper.php`, `backend/update-booking-status.php`, `backend/record-balance.php`, `backend/faculty.php`, and `backend/notification-helper.php`. The notification helper now accepts the existing PostgreSQL adapter as well as MySQL; its former MySQL-only type would throw on Supabase transactions.
-
-All complete files can be opened from the PR branch, using GitHub's **View file** / **Raw** actions. No credentials or QR image are committed.
-
-## Deploy and setup
-
-1. Review this change and back up the database. The prior faculty migration is a dependency. The target is the already verified `omg_staging` schema; despite the name, this is the connected salon schema, so do not assume it is disposable.
-2. Obtain separate production migration approval. Apply the migration through the established migration process. Do not run the isolated test fixture against production. The migration may be applied twice; existing claims are never reset.
-3. Run the tests and review CI before merging. A master merge may automatically deploy on Render. Verify build completion before use. PostgreSQL and PHP GD are required; the existing Dockerfile installs them. This feature remains unavailable on the old MySQL path.
-4. Owner: Payments > Staff-verified QR Ph setup. Upload the real receiving QR (PNG/JPEG/WebP up to 2 MB). The server checks signatures and decodes/re-encodes to PNG, rejects oversized dimensions, stores bytes/hash in the private database, and serves them only to authenticated users with `Cache-Control: private, no-store` and `nosniff`.
-5. Scan the preview from another phone and verify the receiving business/account name. Ensure the provider permits this receiving QR and supports the rehearsal amount. Replacing a QR does not erase existing claims; keep access to the old receiving dashboard.
-6. Customer: Booking History > approved unpaid booking > Pay Online. Save/scan QR, pay exact amount, report payer reference and payment time in Philippine time. Status stays unpaid and displays waiting for staff.
-7. Staff: Appointments > QR Ph payment to check. Check the authenticated receiving transaction list. Match exact amount/time; payer reference may differ from receiving Ref Num. If ambiguous, investigate rather than confirming. Enter receiving transaction ID and a 5–500 character note containing that ID, then Confirm.
-8. The customer gets an in-app update and verified receipt. Rejection shows the note and allows another report (maximum five per booking per rolling 24 hours). Reversal preserves the original confirmation and reason, reserves both references permanently, and marks the payment unpaid. **It does not execute a refund.** Reconcile any separately collected balance before reversal; this flow refuses to erase that balance silently.
-
-## Rehearsal with an explicitly authorized real transfer
-
-- Upload and inspect the receiving QR; verify recipient identity.
-- Create a dedicated temporary test service priced at PHP 1, if the receiving provider permits that amount. Prefer this over repricing a real service. Record the original settings first. Existing booked fees are snapshots and will not change when the catalog changes.
-- Make a new customer booking for that service and have staff approve it. Keep deposits disabled, or confirm that the amount shown is PHP 1.
-- From another phone/account, pay PHP 1 and keep the successful app receipt. Do not assume an unregistered account has unrestricted payment capabilities; check the receiving account itself.
-- Submit the reference and payment time. Verify that it is still unpaid while waiting.
-- Staff locate the actual incoming PHP 1 credit, match time/amount, enter the receiving transaction ID in both field and note, and confirm.
-- Verify receipt, audit log, notification, and live report. Retry the reference on another booking: confirmation must fail.
-- If rehearsing reversal, first perform/verify any refund separately through the provider, then record the reason/reference. The website does not move money back.
-- Restore original real service fees/settings, or deactivate the temporary PHP 1 service. Preserve the payment and audit history; never delete evidence to tidy a demonstration.
-
-## Automated tests
-
-Preparation results: PHP syntax/JavaScript parsing passed; existing rule suites passed; 31 QR Ph PHP checks and 30 isolated PostgreSQL checks passed. A 390px mobile headless Chromium fixture verified the QR dialog, exact amount, Save QR link and single report POST. Its submission was stubbed: no real transfer or production claim was made.
-
-```sh
-php tests/qrph-rules.php
-npm install --no-save --package-lock=false --ignore-scripts @electric-sql/pglite@0.3.14
-node tests/qrph-db.cjs
-```
-
-The isolated test applies the migration twice and checks duplicate submitted claims, reused payer and provider references (including after reversal), immutable fields/reviews, no DELETE, invalid transitions, reviewer/role requirements, positive/current fees, rate limits, singleton/size rules, RLS and anonymous denial. Real receiving-account matching, actual PHP/PostgreSQL integration and actual money transfer still need the rehearsal; unit/database tests cannot certify those.
-
-## Reporting and release behavior
-
-Live collections and appointment completion require evidence of recorded staff cash, a verified live gateway event, or a confirmed QR claim matching the payment. Completion also requires the full service balance. Sandbox receipts remain explicitly labeled TEST, and sandbox reports are separate; sandbox money cannot authorize a real completion. Historical online records with missing trusted metadata are not automatically promoted to live revenue. This is intentional: reconcile them before relying on their financial status.
-
-## Rollback and gateway upgrade
-
-Rollback by hiding the new UI/deploying the prior code **after reconciling submitted QR reports**. Retain the two tables and audit trigger; do not delete claims, reset references, or reinterpret QRPH_VERIFIED as an unverified manual payment. Prefer a forward fix if real QR receipts already exist.
-
-Once the business has the provider's required registration/verification and live API keys, use the existing server-created Checkout and signed webhook flow. Keep QR Ph as an explicit fallback, with one selected payment route per booking. Never allow an open gateway checkout and a submitted manual claim to race. This branch blocks gateway/cash/cancellation actions while a QR report is submitted and only accepts QR reports when the stored payment is not an initiated gateway payment. Never derive Paid from a return URL or customer flag.
-
-````
-
 ## qrph-payment.php
 
 [Open source](../qrph-payment.php)
@@ -1315,6 +1339,23 @@ $page=max(1,(int)($_GET['page']??1));$rows=$ready?facultyQuery($conn,'SELECT c.*
 require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/csrf.php';require_once __DIR__.'/backend/qrph-helper.php';requireSuperAdmin();$ready=qrphTablesReady($conn);$enabled=qrphEnabled($conn);
 ?>
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QR Ph setup</title><link rel="stylesheet" href="css/style.css"></head><body><?php require __DIR__.'/includes/owner-nav.php';?><main class="page-wrap narrow"><h1>Staff-verified QR Ph</h1><p>Upload the salon's receiving QR from its provider. Staff must verify incoming transactions manually. This does not enable PayMongo API checkout.</p><?php if(isset($_GET['saved'])):?><p class="alert success">QR saved. Eligible customers can now submit payment reports.</p><?php endif;?><?php if(!empty($_GET['error'])):?><p class="alert error"><?=h((string)$_GET['error'])?></p><?php endif;?><?php if(!$ready):?><p class="alert warning">Apply the reviewed QR Ph migration before setup.</p><?php else:?><section class="panel"><?php if($enabled):?><img src="backend/qrph-image.php" alt="Current salon QR" style="max-width:300px;width:100%;height:auto"><?php endif;?><form action="backend/qrph-image.php" method="post" enctype="multipart/form-data"><?=csrfInput()?><label>Receiving QR image (PNG, JPEG or WebP, maximum 2 MB)<input type="file" name="qr_image" accept="image/png,image/jpeg,image/webp" required></label><p>Verify the displayed recipient using another phone before sharing it. Replacing the QR does not remove earlier payment claims. Keep access to the previous receiving account to verify those claims.</p><button class="btn primary">Upload / replace QR</button></form></section><?php endif;?><a class="btn secondary" href="qrph-review.php">Open verification queue</a></main><script src="js/site-ui.js?v=2" defer></script></body></html>
+
+````
+
+## receipt.php
+
+[Open source](../receipt.php)
+
+````php
+<?php
+require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';require_once __DIR__.'/backend/faculty.php';requireLogin();$id=(int)($_GET['id']??0);if($id<=0)redirectTo(roleRedirect((string)$_SESSION['role']));
+if(isCustomer()){$s=$conn->prepare("SELECT b.*,p.method,p.status payment_record_status,p.reference_number,p.paid_at,p.amount collected_amount,p.gateway,p.verified_by FROM bookings b JOIN payments p ON p.booking_id=b.id WHERE b.id=? AND b.user_id=? AND p.status='Paid' LIMIT 1");$uid=(int)$_SESSION['user_id'];$s->bind_param('ii',$id,$uid);}elseif(isRegularAdmin()||isSuperAdmin()){$s=$conn->prepare("SELECT b.*,p.method,p.status payment_record_status,p.reference_number,p.paid_at,p.amount collected_amount,p.gateway,p.verified_by FROM bookings b JOIN payments p ON p.booking_id=b.id WHERE b.id=? AND p.status='Paid' LIMIT 1");$s->bind_param('i',$id);}else exit('Access denied.');$s->execute();$b=$s->get_result()->fetch_assoc();if(!$b)exit('Paid receipt not found.');$items=$conn->prepare('SELECT service_name,unit_price,quantity,line_total,duration_minutes FROM booking_items WHERE booking_id=? ORDER BY id');$items->bind_param('i',$id);$items->execute();$rows=$items->get_result();
+require_once __DIR__.'/backend/payment-integrity.php';
+$proof=['booking_id'=>$id,'status'=>$b['payment_record_status'],'amount'=>$b['collected_amount'],'gateway'=>$b['gateway'],'method'=>$b['method'],'verified_by'=>$b['verified_by'],'reference_number'=>$b['reference_number']];
+if(!paymentIsVerified($conn,$proof,true)){http_response_code(409);exit('Verified payment evidence is required for this receipt. Please contact the salon.');}
+$terms=bookingTerms($conn,$id);$balancePaid=(int)($terms['balance_paid_cents']??0)/100;$paid=(float)$b['collected_amount']+$balancePaid;$remaining=max(0,(float)$b['amount']-$paid);$mode=$terms['payment_mode']??($b['gateway']==='manual'?'live':'unknown');
+?>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Receipt #<?= (int)$id?> | Oh My Gracious</title><link rel="stylesheet" href="css/style.css"><style>@media print{.no-print{display:none!important}.receipt{box-shadow:none;border:0}.navbar{display:none}body{background:#fff}}</style></head><body><header class="navbar no-print"><div class="logo"><img src="assets/oh-my-gracious-logo.png" class="salon-logo-image" alt="" loading="eager"><span class="salon-brand-title">Oh My Gracious</span></div><nav><a href="javascript:history.back()">Back</a><button class="btn primary small" onclick="print()">Print Receipt</button></nav></header><main class="page-wrap narrow"><section class="panel receipt"><div class="section-heading"><div><p class="eyebrow">PAYMENT RECEIPT</p><div class="receipt-salon-brand"><img src="assets/oh-my-gracious-logo.png" alt="Oh My Gracious salon logo"><h1>Oh My Gracious</h1></div><p>Receipt #<?= (int)$id?></p></div><div><strong><?= $remaining>0?'DEPOSIT PAID':'PAID' ?></strong><br><small><?=h($b['paid_at']?:$b['completed_at']?:$b['created_at'])?></small></div></div><?php if($mode!=='live'):?><p class="alert warning"><?= $mode==='test'?'TEST PAYMENT — no real funds collected.':'Historical payment mode not classified. Verify with the owner.' ?></p><?php endif;?><p>Service total: ₱<?=number_format((float)$b['amount'],2)?> · Initial payment: ₱<?=number_format((float)$b['collected_amount'],2)?> · Balance paid: ₱<?=number_format($balancePaid,2)?> · Remaining: ₱<?=number_format($remaining,2)?></p><?php if($balancePaid>0):?><p>Balance received at salon: <?=h($terms['balance_paid_at'])?></p><?php endif;?><hr><div class="form-grid two"><p><strong>Customer</strong><br><?=h($b['full_name'])?><br><?=h($b['email'])?></p><p><strong>Appointment</strong><br><?=h(date('M j, Y',strtotime($b['booking_date'])))?><br><?=h(date('g:i A',strtotime($b['booking_time'])))?></p></div><div class="table-scroll"><table><thead><tr><th>Service</th><th>Qty</th><th>Duration</th><th>Amount</th></tr></thead><tbody><?php while($i=$rows->fetch_assoc()):?><tr><td><?=h($i['service_name'])?></td><td><?= (int)$i['quantity']?></td><td><?= (int)$i['duration_minutes']>0?(int)$i['duration_minutes'].' min':'Varies'?></td><td>₱<?=number_format((float)$i['line_total'],2)?></td></tr><?php endwhile;?></tbody></table></div><div class="booking-summary" style="margin-top:18px"><div><span>Payment Method</span><strong><?=h($b['method'])?></strong></div><div><span>Total Paid</span><strong>₱<?=number_format($paid,2)?></strong></div></div><?php if($b['reference_number']):?><p><strong><?=($b['method']==='GCash'?'GCash via PayMongo payment reference':'Payment reference')?>:</strong> <?=h($b['reference_number'])?></p><?php endif;?><p class="field-help">For GCash transactions this is the verified PayMongo payment identifier, not necessarily the reference displayed inside the GCash app. Use it when contacting salon support. Online payments are normally non-refundable for customer-initiated cancellations, except as required by law.</p><p class="field-help">This system-generated receipt records payment captured by Oh My Gracious.</p></section></main><script src="js/site-ui.js?v=2" defer></script></body></html>
 
 ````
 
