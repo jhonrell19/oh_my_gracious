@@ -5,8 +5,10 @@ try{
  if(!facultyReady($conn))throw new RuntimeException('Deposit tracking is unavailable.');
  $conn->begin_transaction();
  $b=facultyQuery($conn,'SELECT id,status FROM bookings WHERE id=? FOR UPDATE',[$id])[0]??null;
- $p=facultyQuery($conn,'SELECT status FROM payments WHERE booking_id=? FOR UPDATE',[$id])[0]??null;
+ $p=facultyQuery($conn,'SELECT * FROM payments WHERE booking_id=? FOR UPDATE',[$id])[0]??null;
  $terms=facultyQuery($conn,'SELECT * FROM faculty_booking_terms WHERE booking_id=? FOR UPDATE',[$id])[0]??null;
+ require_once __DIR__.'/payment-integrity.php';
+ if(!$p||!paymentIsVerified($conn,$p))throw new RuntimeException('A verified real payment is required.');
  if(!$b||!$terms||($p['status']??'')!=='Paid'||!in_array($b['status'],['Approved','Checked-in','Completed'],true))throw new RuntimeException('A verified payment and active appointment are required.');
  if((int)$terms['balance_paid_cents']>0){$conn->commit();redirectTo('admin-bookings.php?updated=1');}
  $remaining=(int)$terms['total_centavos']-(int)$terms['deposit_centavos'];if($remaining<=0)throw new RuntimeException('No balance remains.');

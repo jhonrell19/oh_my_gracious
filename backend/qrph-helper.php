@@ -1,0 +1,30 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/faculty.php';
+require_once __DIR__.'/qrph-rules.php';
+function qrphTablesReady($conn): bool {
+    static $ready;
+    if($ready!==null)return $ready;
+    if(!($conn instanceof PgMysqliConnection)||!facultyReady($conn))return $ready=false;
+    $r=facultyQuery($conn,"SELECT count(*) n FROM information_schema.tables WHERE table_schema=current_schema() AND table_name IN ('payment_claim','payment_qr_code')");
+    return $ready=(int)$r[0]['n']===2;
+}
+function qrphEnabled($conn): bool {return qrphTablesReady($conn)&&(bool)facultyQuery($conn,'SELECT id FROM payment_qr_code WHERE id=1');}
+function qrphOpenClaim($conn,int $id): bool {return qrphTablesReady($conn)&&(bool)facultyQuery($conn,"SELECT id FROM payment_claim WHERE order_id=? AND status='submitted'",[$id]);}
+function qrphLatestClaim($conn,int $id): ?array {return qrphTablesReady($conn)?(facultyQuery($conn,'SELECT * FROM payment_claim WHERE order_id=? ORDER BY id DESC LIMIT 1',[$id])[0]??null):null;}
+function qrphDue($conn,array $b,array $p): int {
+    $total=(int)round((float)$b['amount']*100);$terms=bookingTerms($conn,(int)$b['id']);
+    $due=$terms?(int)$terms['deposit_centavos']:$total;
+    if($due<=0||($terms&&(int)$terms['total_centavos']!==$total)||(int)round((float)$p['amount']*100)!==$due)throw new DomainException('The fee changed. Ask the salon to reconcile it before paying.');
+    return $due;
+}
+function qrphEligible(array $b,array $p): bool {return $b['status']==='Approved'&&empty($b['amount_is_estimate'])&&$p['status']==='To Pay'&&in_array($p['gateway'],['manual','qrph_staff'],true);}
+// Single salon: active receptionist and owner accounts have salon-wide review scope.
+// requireLogin rechecks current role, active state, session and staff MFA on each request.
+function qrphRequireStaff(): void {requireLogin();if(!in_array($_SESSION['role']??'',['admin','super_admin'],true)){http_response_code(403);exit('Access denied.');}}
+function qrphRequirePost(): void {if(($_SERVER['REQUEST_METHOD']??'')!=='POST'){header('Allow: POST');http_response_code(405);exit;}verifyCsrf();}
+function qrphFailure(Throwable $e,string $page): never {
+    error_log('QR Ph action failed ('.get_class($e).').');
+    $msg=$e instanceof DomainException?$e->getMessage():'The action was not saved. The claim may already be reviewed, the reference reused, or the booking changed. Refresh and check.';
+    redirectTo($page.'?error='.urlencode($msg));
+}

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 function createNotification(
-    mysqli $conn,
+    mysqli|PgMysqliConnection $conn,
     int $userId,
     string $title,
     string $message,
@@ -28,7 +28,7 @@ function createNotification(
 }
 
 function notifyActiveStaff(
-    mysqli $conn,
+    mysqli|PgMysqliConnection $conn,
     string $title,
     string $message,
     string $link = ''

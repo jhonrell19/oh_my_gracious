@@ -4,6 +4,8 @@ require_once __DIR__.'/backend/db.php';
 require_once __DIR__.'/backend/csrf.php';
 require_once __DIR__.'/backend/booking-helper.php';
 requireCustomer();
+require_once __DIR__.'/backend/qrph-helper.php';
+$qrAvailable=qrphEnabled($conn);
 $uid=(int)$_SESSION['user_id'];
 $cutoff=(int)getSetting($conn,'customer_cancel_cutoff_minutes','15');
 require_once __DIR__.'/backend/faculty.php';
@@ -30,13 +32,18 @@ $historyRows=facultyQuery($conn,"SELECT b.*,p.method AS p_method,p.status AS p_s
 $pstatus=$b['p_status']?:$b['payment_status'];$pmethod=$b['p_method']?:$b['payment_method'];
 $canCancel=customerCanCancel($conn,$b)&&$pstatus==='To Pay'&&($b['p_gateway']??'manual')==='manual';
 $canPay=paymongoEnabled()&&empty($b['amount_is_estimate'])&&in_array($b['status'],['Pending','Approved'],true)&&in_array($pstatus,['To Pay','Pending Online Payment'],true)&&strtotime($b['booking_date'].' '.$b['booking_time'])>time();
-;$terms=bookingTerms($conn,(int)$b['id']);?><tr>
+$qrClaim=qrphLatestClaim($conn,(int)$b['id']);
+$qrPay=$qrAvailable&&$b['status']==='Approved'&&$pstatus==='To Pay'&&empty($b['amount_is_estimate'])&&in_array($b['p_gateway'],['manual','qrph_staff'],true);
+if($qrAvailable&&$b['p_gateway']!=='paymongo')$canPay=false;
+if($qrClaim&&$qrClaim['status']==='submitted')$canCancel=false;
+$terms=bookingTerms($conn,(int)$b['id']);?><tr>
 <td><strong><?=h(date('M j, Y',strtotime($b['booking_date'])))?></strong><br><span class="muted"><?=h(date('g:i A',strtotime($b['booking_time'])))?></span></td>
 <td><?=h($b['services']?:$b['service_type'])?><?php if((int)$b['total_duration_minutes']>0):?><br><span class="muted">~<?= (int)$b['total_duration_minutes']?> min</span><?php endif;?></td>
 <td><?=!empty($b['amount_is_estimate'])?'From ':''?>₱<?=number_format((float)$b['amount'],2)?></td>
 <td><span class="status <?=h(strtolower(str_replace([' ','-'],'',$b['status'])))?>"><?=h($b['status'])?></span></td>
 <td><strong><?=h($pmethod==='Cash'?'Pay at Salon':$pmethod)?></strong><br><span class="status neutral"><?=h($pstatus)?></span><?php if($terms):?><br><small>Initial payment: ₱<?=number_format((int)$terms['deposit_centavos']/100,2)?> · Balance after payment: ₱<?=number_format(max(0,(int)$terms['total_centavos']-(int)$terms['deposit_centavos']-(int)$terms['balance_paid_cents'])/100,2)?></small><?php if($terms['payment_mode']==='test'):?><br><small>Test payment</small><?php endif;?><?php endif;?><?php if($b['reference_number']):?><br><small>Reference: <?=h($b['reference_number'])?></small><?php endif;?></td>
 <td><div class="action-stack">
+<?php if($qrClaim):?><a class="btn secondary small" href="qrph-payment.php?id=<?=(int)$b['id']?>"><?=h($qrClaim['status']==='submitted'?'Waiting for staff verification':'QR Ph payment details')?></a><?php elseif($qrPay):?><a class="btn primary small" href="qrph-payment.php?id=<?=(int)$b['id']?>">Pay Online</a><?php endif;?>
 <?php if($canPay):?><form method="post" action="backend/create-paymongo-checkout.php" data-payment-confirm><?=csrfInput()?><input type="hidden" name="booking_id" value="<?=(int)$b['id']?>"><button class="btn primary small" type="submit">Pay Online</button></form><?php endif;?>
 <?php if($pstatus==='Paid'):?><a class="btn ghost small" href="receipt.php?id=<?=(int)$b['id']?>">View Receipt</a><?php endif;?>
 <?php if($canCancel):?><form method="post" action="backend/cancel-booking.php" onsubmit="return confirm('Cancel this booking and release the reserved service hours?')"><?=csrfInput()?><input type="hidden" name="booking_id" value="<?=(int)$b['id']?>"><button class="btn danger small" type="submit">Cancel Booking</button></form>

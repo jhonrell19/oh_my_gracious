@@ -6,7 +6,8 @@ RUN apt-get update && apt-get install -y \
     unzip \
     libcurl4-openssl-dev \
     libonig-dev \
-    libpq-dev libpng-dev \
+    libpq-dev libpng-dev libjpeg62-turbo-dev libwebp-dev \
+    && docker-php-ext-configure gd --with-jpeg --with-webp \
     && docker-php-ext-install gd mysqli curl mbstring pdo_pgsql \
     && a2enmod rewrite headers \
     && rm -rf /var/lib/apt/lists/*

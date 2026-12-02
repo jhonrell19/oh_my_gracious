@@ -1,7 +1,7 @@
 <?php
 
 declare(strict_types=1);
-require_once __DIR__.'/authorization.php';require_once __DIR__.'/csrf.php';require_once __DIR__.'/booking-helper.php';require_once __DIR__.'/notification-helper.php';require_once __DIR__.'/faculty.php';requireSalonStaff();verifyCsrf();
+require_once __DIR__.'/authorization.php';require_once __DIR__.'/csrf.php';require_once __DIR__.'/booking-helper.php';require_once __DIR__.'/notification-helper.php';require_once __DIR__.'/faculty.php';require_once __DIR__.'/qrph-helper.php';requireSalonStaff();verifyCsrf();
 $id=(int)($_POST['booking_id']??0);$action=(string)($_POST['action']??'');$allowed=['approve','reject','check_in','complete','mark_paid','cancel','no_show','assign'];
 if($id<=0||!in_array($action,$allowed,true))redirectTo('admin-bookings.php?error='.urlencode('Invalid action.'));
 try{
@@ -14,6 +14,13 @@ try{
         }
     }
     $uid=(int)$_SESSION['user_id'];$release=false;
+    if($action==='complete'){
+        require_once __DIR__.'/payment-integrity.php';
+        $paid=facultyQuery($conn,'SELECT * FROM payments WHERE booking_id=? FOR UPDATE',[$id])[0]??[];
+        $terms=bookingTerms($conn,$id);
+        if(!paymentIsVerified($conn,$paid)||($terms&&(int)$terms['deposit_centavos']+(int)$terms['balance_paid_cents']<(int)$terms['total_centavos']))throw new RuntimeException('A verified full payment is required before completion.');
+    }
+    if(in_array($action,['mark_paid','cancel','reject','no_show'],true)&&qrphOpenClaim($conn,$id))throw new RuntimeException('Review the submitted QR payment before changing this booking.');
     if ($action==='no_show' && strtotime($b['booking_date'].' '.$b['booking_time'])>time()) {
         throw new RuntimeException('No-show cannot be recorded before the appointment starts.');
     }

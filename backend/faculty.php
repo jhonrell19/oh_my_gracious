@@ -58,10 +58,11 @@ function assignedTechnician($conn,int $id): int {
 }
 /** Unknown historical online modes are deliberately excluded from live totals. */
 function reportPaymentRows($conn,string $from,string $to,string $mode='live'): array {
+    require_once __DIR__.'/payment-integrity.php';
     $join=facultyReady($conn)?' LEFT JOIN faculty_booking_terms f ON f.booking_id=b.id ':'';
     $extra=facultyReady($conn)?",f.payment_mode,f.balance_paid_cents,f.balance_paid_at":",NULL AS payment_mode,0 AS balance_paid_cents,NULL AS balance_paid_at";
-    $rows=facultyQuery($conn,"SELECT p.booking_id,p.amount,p.paid_at,p.status,p.gateway,p.method,b.amount service_total,b.status booking_status,b.full_name".$extra." FROM payments p JOIN bookings b ON b.id=p.booking_id".$join." WHERE p.status='Paid' AND ((p.paid_at>=? AND p.paid_at<?)".(facultyReady($conn)?' OR (f.balance_paid_at>=? AND f.balance_paid_at<?))':')'),facultyReady($conn)?[$from,$to,$from,$to]:[$from,$to]);
-    return array_values(array_filter($rows,fn($r)=>($r['payment_mode']??($r['gateway']==='manual'?'live':'unknown'))===$mode));
+    $rows=facultyQuery($conn,"SELECT p.booking_id,p.amount,p.paid_at,p.status,p.gateway,p.method,p.reference_number,p.verified_by,b.amount service_total,b.status booking_status,b.full_name".$extra." FROM payments p JOIN bookings b ON b.id=p.booking_id".$join." WHERE p.status='Paid' AND ((p.paid_at>=? AND p.paid_at<?)".(facultyReady($conn)?' OR (f.balance_paid_at>=? AND f.balance_paid_at<?))':')'),facultyReady($conn)?[$from,$to,$from,$to]:[$from,$to]);
+    return array_values(array_filter($rows,fn($r)=>($r['payment_mode']??($r['gateway']==='manual'?'live':'unknown'))===$mode&&($mode==='unknown'||paymentIsVerified($conn,$r,$mode==='test'))));
 }
 function collectedInRange(array $r,string $from,string $to): float {
     $total=($r['paid_at']>=$from&&$r['paid_at']<$to)?(float)$r['amount']:0;

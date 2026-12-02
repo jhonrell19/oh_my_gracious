@@ -4,6 +4,7 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/payment-validation.php';
 require_once __DIR__.'/faculty.php';
+require_once __DIR__.'/qrph-helper.php';
 
 function paymongoMethodTypes(): array
 {
@@ -39,6 +40,7 @@ function createPaymongoCheckoutLocked(mysqli|PgMysqliConnection $conn, int $book
         $s = $conn->prepare('SELECT * FROM bookings WHERE id=? AND user_id=? FOR UPDATE');
         $s->bind_param('ii', $bookingId, $userId); $s->execute();
         $b = $s->get_result()->fetch_assoc();
+        if(qrphOpenClaim($conn,$bookingId))throw new RuntimeException('A QR payment report is awaiting staff verification.');
         if (!$b || !in_array($b['status'], ['Pending','Approved'], true)
             || strtotime($b['booking_date'].' '.$b['booking_time'])<=time() || !empty($b['amount_is_estimate'])) {
             throw new RuntimeException('This appointment is not eligible for online payment.');
