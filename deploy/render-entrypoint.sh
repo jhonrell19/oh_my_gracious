@@ -22,4 +22,5 @@ if [ -n "${SUPABASE_DB_HOST:-}" ] && [ -n "${SUPABASE_DB_USER:-}" ] && [ -n "${S
 else
     echo '[OMG SUPABASE PREFLIGHT] SKIP: Supabase configuration not supplied.'
 fi
+php /var/www/html/backend/qrph-preflight.php
 exec apache2-foreground
