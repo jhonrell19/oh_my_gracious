@@ -68,6 +68,7 @@ final class PgMysqliConnection {
         $sql=preg_replace("/YEARWEEK\(paid_at\s*,\s*1\)\s*=\s*YEARWEEK\(CURRENT_DATE\s*,\s*1\)/i","DATE_TRUNC('week', paid_at) = DATE_TRUNC('week', CURRENT_DATE::timestamp)",$sql);
         $sql=preg_replace("/YEAR\(paid_at\)\s*=\s*YEAR\(CURRENT_DATE\)\s+AND\s+MONTH\(paid_at\)\s*=\s*MONTH\(CURRENT_DATE\)/i","DATE_TRUNC('month', paid_at) = DATE_TRUNC('month', CURRENT_DATE::timestamp)",$sql);
         $sql=preg_replace('/\bNOW\(\)\s*-\s*INTERVAL\s+(\d+)\s+MINUTE\b/i',"NOW() - INTERVAL '$1 minutes'",$sql);
+        $sql=preg_replace_callback('/\bINTERVAL\s+(\d+)\s+(MINUTE|HOUR|DAY)\b/i',static fn(array $m): string => "INTERVAL '".$m[1].' '.strtolower($m[2])."s'",$sql);
         $sql=preg_replace('/\bTIMESTAMPDIFF\(\s*SECOND\s*,\s*created_at\s*,\s*NOW\(\)\s*\)/i','EXTRACT(EPOCH FROM (NOW() - created_at))::integer',$sql);
         // Preserve PDO's '?' placeholders in named advisory locks. $1 would be
         // interpreted as a PostgreSQL parameter without the matching PDO binding.
@@ -92,7 +93,9 @@ final class PgMysqliConnection {
         if(preg_match('/^INSERT\s+INTO\s+([a-z_][a-z0-9_]*)\b/i',$sql,$m)&&in_array(strtolower($m[1]),[
             'audit_logs','auth_identities','bookings','booking_items','booking_slots',
             'booking_time_slots','email_verification_tokens','login_attempts',
-            'payments','payment_checkout_requests','payment_webhook_events',
+            // payment_checkout_requests (booking_id key) and payment_webhook_events (event_key key)
+            // are intentionally absent: callers never read insert_id for them.
+            'payments',
             'saved_designs','security_attempts','services','technicians','users',
             'notifications','password_reset_tokens'
         ],true)&&!preg_match('/\bRETURNING\b/i',$sql))$sql=rtrim($sql,'; ').' RETURNING id';

@@ -15,6 +15,7 @@ $cases = [
     ["SELECT b.*,p.method,GROUP_CONCAT(CONCAT(bi.service_name,IF(bi.quantity>1,CONCAT(' x',bi.quantity),'')) ORDER BY bi.id SEPARATOR ', ') services FROM bookings b LEFT JOIN payments p ON p.booking_id=b.id LEFT JOIN booking_items bi ON bi.booking_id=b.id GROUP BY b.id", 'GROUP BY b.id, p.id'],
     ["SELECT TIMESTAMPDIFF(SECOND,created_at,NOW()) age_seconds FROM payment_checkout_requests", 'EXTRACT(EPOCH FROM (NOW() - created_at))::integer'],
     ["INSERT INTO bookings(user_id,full_name) VALUES (?,?)", 'RETURNING id'],
+    ['DELETE FROM security_attempts WHERE created_at<NOW()-INTERVAL 1 DAY', "INTERVAL '1 days'"],
     ["SELECT COUNT(*) total FROM bookings WHERE booking_date=CURDATE()", "booking_date=CURRENT_DATE"],
     ["SELECT COALESCE(SUM(amount),0) FROM payments WHERE YEARWEEK(paid_at,1)=YEARWEEK(CURDATE(),1)", "DATE_TRUNC('week', paid_at)"],
     ["SELECT COALESCE(SUM(amount),0) FROM payments WHERE YEAR(paid_at)=YEAR(CURDATE()) AND MONTH(paid_at)=MONTH(CURDATE())", "DATE_TRUNC('month', paid_at)"],
@@ -23,6 +24,14 @@ foreach ($cases as $i => [$sql, $expected]) {
     $translated = PgMysqliConnection::translateSql($sql);
     if (!str_contains($translated, $expected)) {
         throw new RuntimeException("Translation assertion failed at case $i");
+    }
+}
+foreach ([
+    'INSERT INTO payment_checkout_requests(booking_id,request_key,request_json) VALUES (?,?,?)',
+    'INSERT INTO payment_webhook_events(event_key,booking_id,session_id,payment_id,amount_centavos) VALUES (?,?,?,?,?)',
+] as $noIdInsert) {
+    if (str_contains(PgMysqliConnection::translateSql($noIdInsert), 'RETURNING id')) {
+        throw new RuntimeException('RETURNING id must not be added for tables keyed without an id column.');
     }
 }
 $lockSql=PgMysqliConnection::translateSql("SELECT GET_LOCK('omg_payment_config',10) ok");
