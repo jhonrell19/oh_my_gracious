@@ -16,7 +16,7 @@ try{
  $due=qrphDue($conn,$b,$p);
  if((int)$c['amount_cents']!==$due)throw new DomainException('The amount changed. Reconcile the booking before reviewing this claim.');
  if($action==='confirm'){
-  if(!qrphEligible($b,$p))throw new DomainException('The booking is no longer approved and unpaid.');
+  if(!qrphEligible($b,$p))throw new DomainException('The booking is no longer pending or approved and unpaid.');
   $provider=qrphProviderReference((string)($_POST['provider_reference']??''));
   if(!str_contains(qrphReferenceText($note),$provider))throw new DomainException('Include the receiving dashboard transaction ID in the review note too.');
   facultyQuery($conn,"UPDATE payment_claim SET status='confirmed',reviewed_by=?,reviewed_role=?,reviewed_at=now(),review_note=?,provider_reference=? WHERE id=?",[$uid,$role,$note,$provider,$id]);
@@ -25,6 +25,17 @@ try{
   $total=(int)round((float)$b['amount']*100);
   facultyQuery($conn,"INSERT INTO faculty_booking_terms(booking_id,total_centavos,deposit_centavos,payment_mode) VALUES(?,?,?,'live') ON CONFLICT(booking_id) DO UPDATE SET payment_mode='live'",[$bid,$total,$due]);
   $message='Staff verified your QR Ph payment for booking #'.$bid.'. Your receipt is available.';
+  // Pay to confirm: the verified payment also confirms a booking still awaiting approval,
+  // unless the salon assigns technicians at approval time (then staff approve it as usual).
+  if($b['status']==='Pending'){
+   if(technicianSchedulingEnabled($conn)){
+    $message.=' The salon will confirm your technician and appointment shortly.';
+   }else{
+    facultyQuery($conn,"UPDATE bookings SET status='Approved',approved_by=? WHERE id=? AND status='Pending'",[$uid,$bid]);
+    audit($conn,'booking_approve','booking',$bid,['source'=>'qrph_payment_verified']);
+    $message='Staff verified your QR Ph payment and confirmed booking #'.$bid.'. Your receipt is available.';
+   }
+  }
  }elseif($action==='reject'){
   if(!in_array($b['status'],['Pending','Approved','Checked-in','Completed','Cancelled','Rejected','No-show'],true)||$p['status']==='Paid')throw new DomainException('The booking changed. Reconcile it before rejecting.');
   facultyQuery($conn,"UPDATE payment_claim SET status='rejected',reviewed_by=?,reviewed_role=?,reviewed_at=now(),review_note=? WHERE id=?",[$uid,$role,$note,$id]);

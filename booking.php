@@ -266,7 +266,7 @@ function servicePriceText(array $service): string
                 <div class="payment-option static-payment">
                     <span>
                         <strong>Pay at Salon</strong>
-                        <small>Submit your appointment first. You can pay a fixed-price booking online from Booking History when online payment is enabled. Services with estimated prices are paid at the salon after the final price is confirmed.</small>
+                        <small>Submit your appointment first. To confirm it faster, pay a fixed-price booking online right away from Booking History; staff verify the payment and confirm your booking. Or pay at the salon. Services with estimated prices are paid at the salon after the final price is confirmed.</small>
                     </span>
                 </div>
             </section>

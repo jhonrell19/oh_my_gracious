@@ -15,6 +15,8 @@ const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
  INSERT INTO payments SELECT n,n,'To Pay','Cash','manual',1,NULL FROM generate_series(1,12) n;`);
  const sql=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261202150207_staff_verified_qrph.sql'),'utf8');
  await db.exec(sql);await db.exec(sql);checks+=2;
+ const payToConfirm=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261205100000_qrph_pay_before_approval.sql'),'utf8');
+ await db.exec(payToConfirm);await db.exec(payToConfirm);checks+=2;
  await db.exec("INSERT INTO payment_qr_code VALUES(1,'image/png',decode('89504e470d0a1a0a','hex'),repeat('a',64),3,now())");
  const claim=(id,ref)=>`INSERT INTO payment_claim(order_id,reference_number,amount_cents,submitted_by,reported_paid_at,qr_sha256) VALUES(${id},'${ref}',100,1,now(),repeat('a',64))`;
  const confirm=(id,provider)=>`UPDATE payment_claim SET status='confirmed',reviewed_by=2,reviewed_role='admin',reviewed_at=now(),review_note='Matched exact amount and time: ${provider}',provider_reference='${provider}' WHERE order_id=${id} AND status='submitted'`;
@@ -44,7 +46,11 @@ const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
  await db.exec(claim(4,'RETRY123'));checks++;
  for(let i=0;i<5;i++){await db.exec(claim(5,'RATE000'+i));await db.exec("UPDATE payment_claim SET status='rejected',reviewed_by=2,reviewed_role='admin',reviewed_at=now(),review_note='Not found in dashboard' WHERE order_id=5 AND status='submitted'");}
  await reject(claim(5,'RATE006'));
- await db.exec("UPDATE bookings SET status='Pending' WHERE id=6");await reject(claim(6,'PENDING123'));
+ // Pay to confirm: a Pending booking accepts a claim and staff confirmation; Cancelled/Rejected do not.
+ await db.exec("UPDATE bookings SET status='Pending' WHERE id=6");await db.exec(claim(6,'PENDING123'));await db.exec(confirm(6,'PENDINGPAY123'));checks+=2;
+ await db.exec("UPDATE bookings SET status='Cancelled' WHERE id=9");await reject(claim(9,'CANCELLED123'));
+ await db.exec("UPDATE bookings SET status='Rejected' WHERE id=10");await reject(claim(10,'REJECTED123'));
+ await db.exec(claim(11,'LATECANCEL1'));await db.exec("UPDATE bookings SET status='Cancelled' WHERE id=11");await reject(confirm(11,'LATECANCELPAY1'));
  await db.exec(claim(7,'CHANGED123'));await db.exec('UPDATE bookings SET amount=2 WHERE id=7');await reject(confirm(7,'CHANGEDPAY123'));
  await reject("INSERT INTO payment_qr_code VALUES(2,'image/png',decode('ff','hex'),repeat('a',64),3,now())");
  await reject("UPDATE payment_qr_code SET image_bytes=decode(repeat('00',2097153),'hex') WHERE id=1");

@@ -22,7 +22,7 @@ $historyRows=facultyQuery($conn,"SELECT b.*,p.method AS p_method,p.status AS p_s
 <header class="navbar"><div class="logo"><img src="assets/oh-my-gracious-logo.png" class="salon-logo-image" alt=""><span class="salon-brand-title">Oh My Gracious</span></div><nav><a href="user-dashboard.php">Dashboard</a><a href="booking.php">Book</a><a class="active" href="booking-history.php">History</a><a href="saved-designs.php">Saved Designs</a><a href="account.php">My Account</a><a href="logout.php" class="logout-btn">Logout</a></nav></header>
 <main class="page-wrap"><div class="page-heading"><div><p class="eyebrow">MY APPOINTMENTS</p><h1>Booking History</h1><p>View payment details and manage appointments before they begin.</p></div><a class="btn primary" href="booking.php">New Booking</a></div>
 <div class="alert info"><strong>Cancellation deadline:</strong> <?= (int)$cutoff ?> minutes before appointment start. Once an appointment starts, is checked in, or online checkout has begun, use salon staff support. <strong>Online payments are normally non-refundable for customer-initiated cancellations, except as required by law.</strong></div>
-<?php if(isset($_GET['created'])):?><div class="alert success">Booking request submitted successfully.</div><?php endif;?>
+<?php if(isset($_GET['created'])):?><div class="alert success">Booking request submitted successfully.<?php if($qrAvailable):?> To confirm it faster, tap <strong>Pay Online</strong> below and pay with QR Ph. Staff verify the payment and confirm your booking. You can also pay at the salon.<?php endif;?></div><?php endif;?>
 <?php if(isset($_GET['cancelled'])):?><div class="alert success">Booking cancelled.</div><?php endif;?>
 <?php if(!empty($_GET['error'])):?><div class="alert error"><?=h((string)$_GET['error'])?></div><?php endif;?>
 <form class="filter-bar" method="get" action="booking-history.php" data-live-search><label for="historySearch">Search bookings</label><input id="historySearch" type="search" name="q" value="<?=h($q)?>" placeholder="Service, date, appointment or payment status"><button class="btn secondary">Search</button></form>
@@ -33,7 +33,7 @@ $pstatus=$b['p_status']?:$b['payment_status'];$pmethod=$b['p_method']?:$b['payme
 $canCancel=customerCanCancel($conn,$b)&&$pstatus==='To Pay'&&($b['p_gateway']??'manual')==='manual';
 $canPay=paymongoEnabled()&&empty($b['amount_is_estimate'])&&in_array($b['status'],['Pending','Approved'],true)&&in_array($pstatus,['To Pay','Pending Online Payment'],true)&&strtotime($b['booking_date'].' '.$b['booking_time'])>time();
 $qrClaim=qrphLatestClaim($conn,(int)$b['id']);
-$qrPay=$qrAvailable&&$b['status']==='Approved'&&$pstatus==='To Pay'&&empty($b['amount_is_estimate'])&&in_array($b['p_gateway'],['manual','qrph_staff'],true);
+$qrPay=$qrAvailable&&in_array($b['status'],['Pending','Approved'],true)&&$pstatus==='To Pay'&&empty($b['amount_is_estimate'])&&in_array($b['p_gateway'],['manual','qrph_staff'],true);
 if($qrAvailable&&$b['p_gateway']!=='paymongo')$canPay=false;
 if($qrClaim&&$qrClaim['status']==='submitted')$canCancel=false;
 $terms=bookingTerms($conn,(int)$b['id']);?><tr>
