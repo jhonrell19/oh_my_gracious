@@ -16,7 +16,7 @@ try {
     if ($driver === 'pgsql') {
         require_once __DIR__ . '/pg-connection.php';
         require_once __DIR__ . '/pg-mysqli-compat.php';
-        $conn = new PgMysqliConnection(omgSupabasePdo());
+        $conn = new PgMysqliConnection(omgSupabaseSharedPdo());
     } else {
 
         $host = (string)env('DB_HOST', '127.0.0.1');

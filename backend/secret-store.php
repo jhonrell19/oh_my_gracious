@@ -33,7 +33,7 @@ function paymentStorePath(): ?string {
 function paymentStoreDatabase(): ?PDO {
     if(env('DB_DRIVER','mysql')!=='pgsql')return null;
     static $pdo=null;
-    if($pdo===null){require_once __DIR__.'/pg-connection.php';$pdo=omgSupabasePdo();}
+    if($pdo===null){require_once __DIR__.'/pg-connection.php';$pdo=omgSupabaseSharedPdo();}
     $found=$pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=current_schema() AND table_name='private_app_secrets'")->fetchColumn();
     return (int)$found===1?$pdo:null;
 }
