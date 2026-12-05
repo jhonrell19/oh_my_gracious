@@ -58,4 +58,14 @@ $buffer = new PgMysqliResult([['id'=>1],['id'=>2]]);
 if ($buffer->num_rows !== 2 || $buffer->fetch_assoc()['id'] !== 1 || count($buffer->fetch_all()) !== 1) {
     throw new RuntimeException('Result-buffer contract failed.');
 }
+// Guard: no app code may require a raw mysqli connection, or the Supabase driver crashes (HTTP 500).
+$root = dirname(__DIR__);
+$it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
+foreach ($it as $file) {
+    $path = $file->getPathname();
+    if (!str_ends_with($path, '.php') || preg_match('#/(vendor|tests|\.git)/#', $path)) continue;
+    if (preg_match('/[(,]\s*\??\\\\?mysqli\s+\$/', (string)file_get_contents($path))) {
+        throw new RuntimeException('mysqli-only parameter type in ' . substr($path, strlen($root) + 1) . '; use mysqli|PgMysqliConnection.');
+    }
+}
 echo "PASS: PostgreSQL SQL translator and result buffer smoke tests\n";
