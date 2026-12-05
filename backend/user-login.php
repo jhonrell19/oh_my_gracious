@@ -9,7 +9,7 @@ verifyCsrf();
 
 $identifier = strtolower(trim((string)($_POST['identifier'] ?? '')));
 $password = (string)($_POST['password'] ?? '');
-$ip = substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 64);
+$ip = clientIp();
 if (strlen($identifier)>190 || strlen($password)>1024) jsonResponse('error','Invalid email or password.',[],422);
 if ($identifier === '' || $password === '') jsonResponse('error', 'Please enter your email and password.', [], 422);
 require_once __DIR__.'/security.php';

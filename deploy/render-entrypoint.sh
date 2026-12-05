@@ -12,10 +12,9 @@ if [ "${PRIVATE_STORAGE_DIR:-}" = "/tmp/omg-private" ]; then
     echo '[OMG PAYMENT STORAGE] Temporary private directory ready (not persistent).'
 fi
 
-# One-time MySQL -> Supabase data copy. Inert unless explicitly requested; the script
-# itself refuses to run once DB_DRIVER=pgsql, and rolls back on any error.
-if [ "${OMG_COPY_MYSQL_TO_SUPABASE:-}" = "run" ]; then
-    php /var/www/html/tools/copy-mysql-to-supabase.php || true
+# Safety net: several protections assume production mode on the public service.
+if [ -n "${RENDER:-}" ] && [ "${APP_ENV:-}" != "production" ]; then
+    echo "[OMG SECURITY WARNING] APP_ENV is not 'production' on Render. Set APP_ENV=production."
 fi
 
 if [ -n "${SUPABASE_DB_HOST:-}" ] && [ -n "${SUPABASE_DB_USER:-}" ] && [ -n "${SUPABASE_DB_PASSWORD:-}" ]; then

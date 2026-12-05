@@ -28,6 +28,38 @@ function env(string $key, ?string $default = null): ?string
 }
 
 define('APP_ENV', env('APP_ENV', 'local'));
+
+/** True when running on Render (Render sets RENDER=true in every service). */
+function runningOnRender(): bool
+{
+    return getenv('RENDER') !== false && getenv('RENDER') !== '';
+}
+
+/**
+ * The visitor's IP address for rate limiting and audit logs.
+ *
+ * On Render every request reaches Apache from the local proxy (REMOTE_ADDR is ::1 or a
+ * private address), so REMOTE_ADDR alone would put all visitors in one bucket. Render's
+ * proxy APPENDS the real connecting address to X-Forwarded-For but keeps whatever the
+ * client sent, so only the LAST entry is trustworthy; earlier entries can be forged.
+ */
+function clientIpFrom(array $server): string
+{
+    $remote = trim((string)($server['REMOTE_ADDR'] ?? ''));
+    $fromProxy = $remote !== '' && filter_var($remote, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
+    $forwarded = (string)($server['HTTP_X_FORWARDED_FOR'] ?? '');
+    if ($fromProxy && $forwarded !== '') {
+        $parts = array_values(array_filter(array_map('trim', explode(',', $forwarded)), fn($p) => $p !== ''));
+        $last = $parts ? end($parts) : '';
+        if ($last !== '' && filter_var($last, FILTER_VALIDATE_IP) !== false) return substr($last, 0, 64);
+    }
+    return substr($remote, 0, 64);
+}
+
+function clientIp(): string
+{
+    return clientIpFrom($_SERVER);
+}
 // On Render, prefer its externally advertised HTTPS URL over APP_URL so redirects
 // never expose the container's internal HTTP port (10000).
 $appUrl = APP_ENV === 'production'

@@ -27,3 +27,17 @@ function allowedCustomerCancellation(array $booking,int $cutoffMinutes,int $now)
     $start=strtotime((string)($booking['booking_date']??'').' '.(string)($booking['booking_time']??''));
     return $start!==false && $now < $start-max(0,$cutoffMinutes)*60;
 }
+
+/** Per-customer caps so one account cannot reserve the whole calendar. */
+const OMG_MAX_PENDING_BOOKINGS_PER_CUSTOMER = 3;
+const OMG_MAX_UPCOMING_BOOKINGS_PER_CUSTOMER = 5;
+function customerBookingLimitError(int $upcomingPending, int $upcomingActive): ?string
+{
+    if ($upcomingPending >= OMG_MAX_PENDING_BOOKINGS_PER_CUSTOMER) {
+        return 'You already have '.OMG_MAX_PENDING_BOOKINGS_PER_CUSTOMER.' bookings waiting for confirmation. Pay for or cancel one before booking again, or contact the salon.';
+    }
+    if ($upcomingActive >= OMG_MAX_UPCOMING_BOOKINGS_PER_CUSTOMER) {
+        return 'You already have '.OMG_MAX_UPCOMING_BOOKINGS_PER_CUSTOMER.' upcoming bookings. Contact the salon to book more.';
+    }
+    return null;
+}

@@ -4,7 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/csrf.php';
-verifyCsrf();require_once __DIR__.'/security.php';try{securityThrottle($conn,'google-ip',(string)($_SERVER['REMOTE_ADDR']??''),60);}catch(Throwable $e){jsonResponse('error','Too many requests. Wait 15 minutes.',[],429);}
+verifyCsrf();require_once __DIR__.'/security.php';try{securityThrottle($conn,'google-ip',clientIp(),60);}catch(Throwable $e){jsonResponse('error','Too many requests. Wait 15 minutes.',[],429);}
 
 if (GOOGLE_CLIENT_ID === '') jsonResponse('error', 'Google sign-in is not configured.', [], 503);
 $credential = trim((string)($_POST['credential'] ?? ''));
@@ -78,6 +78,20 @@ try {
                 $find->execute();
                 $linked = $find->get_result()->fetch_assoc();
                 if (!$linked || (int)$linked['id'] !== $userId) throw new RuntimeException('Google identity is already linked to another account.');
+            }
+            // Pre-registration takeover guard: if nobody ever proved ownership of this email,
+            // the password on the account was chosen by an unverified registrant (possibly an
+            // attacker who registered the victim's address first). Google has now proved who
+            // owns the email, so drop that unproven password and its unused verification links.
+            if (empty($existing['email_verified_at'])) {
+                $wipe = $conn->prepare('UPDATE users SET password_hash=NULL WHERE id=?');
+                $wipe->bind_param('i', $userId); $wipe->execute();
+                $wipe = $conn->prepare("DELETE FROM auth_identities WHERE user_id=? AND provider='password'");
+                $wipe->bind_param('i', $userId); $wipe->execute();
+                $wipe = $conn->prepare('UPDATE email_verification_tokens SET used_at=NOW() WHERE user_id=? AND used_at IS NULL');
+                $wipe->bind_param('i', $userId); $wipe->execute();
+                audit($conn, 'unverified_password_removed_on_google_link', 'user', $userId);
+                $existing['password_hash'] = null; // keep the new session's password fingerprint consistent
             }
             $activate = $conn->prepare("UPDATE users SET email_verified_at=COALESCE(email_verified_at,NOW()), account_status=CASE WHEN account_status='pending_verification' THEN 'active' ELSE account_status END WHERE id=?");
             $activate->bind_param('i', $userId);
