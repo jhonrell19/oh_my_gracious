@@ -78,6 +78,20 @@ $source = 'customer';
 try {
     $conn->begin_transaction();
 
+    // Serialize this customer's bookings, then enforce per-customer caps so one account
+    // (or a script) cannot reserve every slot in the calendar.
+    $lockUser = $conn->prepare('SELECT id FROM users WHERE id=? FOR UPDATE');
+    $lockUser->bind_param('i', $userId); $lockUser->execute(); $lockUser->get_result();
+    $capStmt = $conn->prepare("SELECT
+            COALESCE(SUM(CASE WHEN status='Pending' THEN 1 ELSE 0 END),0) pending_n,
+            COUNT(*) active_n
+        FROM bookings
+        WHERE user_id=? AND booking_date>=CURRENT_DATE AND status IN ('Pending','Approved','Checked-in')");
+    $capStmt->bind_param('i', $userId); $capStmt->execute();
+    $cap = $capStmt->get_result()->fetch_assoc();
+    $capError = customerBookingLimitError((int)$cap['pending_n'], (int)$cap['active_n']);
+    if ($capError !== null) throw new RuntimeException($capError);
+
     $services = loadServicesByIds($conn, $serviceIds, true);
     $uniqueIds = array_values(array_unique(array_map('intval', $serviceIds)));
 
@@ -208,7 +222,9 @@ try {
     $lower = strtolower($e->getMessage());
     $message = (
         str_contains($lower, 'fully booked') ||
-        str_contains($lower, 'closed')
+        str_contains($lower, 'closed') ||
+        str_contains($lower, 'waiting for confirmation') ||
+        str_contains($lower, 'upcoming bookings')
     )
         ? $e->getMessage()
         : 'Booking could not be created.';

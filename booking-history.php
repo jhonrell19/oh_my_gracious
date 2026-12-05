@@ -10,7 +10,7 @@ $uid=(int)$_SESSION['user_id'];
 $cutoff=(int)getSetting($conn,'customer_cancel_cutoff_minutes','15');
 require_once __DIR__.'/backend/faculty.php';
 $q=mb_substr(trim((string)($_GET['q']??'')),0,120);
-$page=max(1,(int)($_GET['page']??1));$args=[$uid];
+$page=min(10000,max(1,(int)($_GET['page']??1)));$args=[$uid];
 $where='b.user_id=?';
 if($q!==''){$where.=" AND (LOWER(b.service_type) LIKE ? OR LOWER(b.status) LIKE ? OR LOWER(COALESCE(p.status,b.payment_status)) LIKE ? OR CAST(b.booking_date AS CHAR(10)) LIKE ? OR EXISTS (SELECT 1 FROM booking_items bi WHERE bi.booking_id=b.id AND LOWER(bi.service_name) LIKE ?))";for($i=0;$i<5;$i++)$args[]='%'.mb_strtolower($q).'%';}
 $count=facultyQuery($conn,'SELECT COUNT(*) n FROM bookings b LEFT JOIN payments p ON p.booking_id=b.id WHERE '.$where,$args);

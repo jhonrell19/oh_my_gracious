@@ -10,4 +10,6 @@ RewriteRule ^login/?$ login.html [END]
     Header always set X-Frame-Options "SAMEORIGIN"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
     Header always set Permissions-Policy "camera=(self), microphone=()"
+    # The site is only served over HTTPS (Render); tell browsers never to use plain HTTP.
+    Header always set Strict-Transport-Security "max-age=31536000"
 </IfModule>

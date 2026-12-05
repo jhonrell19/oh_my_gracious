@@ -95,7 +95,7 @@ function audit(mysqli|PgMysqliConnection $conn, string $action, ?string $entityT
 {
     $actor = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null;
     $json = $details ? json_encode($details, JSON_UNESCAPED_SLASHES) : null;
-    $ip = substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 64);
+    $ip = clientIp();
     $stmt = $conn->prepare('INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, details, ip_address) VALUES (?, ?, ?, ?, ?, ?)');
     $stmt->bind_param('ississ', $actor, $action, $entityType, $entityId, $json, $ip);
     $stmt->execute();

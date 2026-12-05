@@ -4,7 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../backend/db.php';
 require_once __DIR__ . '/../backend/helpers.php';
 
-if (APP_ENV === 'production') {
+if (APP_ENV !== 'local' || runningOnRender() || !empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
     http_response_code(404);
     exit;
 }

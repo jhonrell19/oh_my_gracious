@@ -20,4 +20,8 @@ expectSame(allowedCustomerCancellation($booking,0,$start),false,'ongoing blocked
 expectSame(allowedCustomerCancellation(array_merge($booking,['status'=>'Checked-in']),15,$start-7200),false,'check-in protected');
 expectSame(allowedCustomerCancellation(array_merge($booking,['payment_status'=>'Paid']),15,$start-7200),false,'paid protected');
 expectSame(allowedCustomerCancellation(array_merge($booking,['payment_status'=>'Pending Online Payment']),15,$start-7200),false,'checkout pending protected');
-echo 'PASS: 13 scheduling / cancellation rules'.PHP_EOL;
+expectSame(customerBookingLimitError(0,0),null,'first booking allowed');
+expectSame(customerBookingLimitError(2,4),null,'under both caps allowed');
+expectSame(customerBookingLimitError(3,3)!==null,true,'pending cap enforced');
+expectSame(customerBookingLimitError(0,5)!==null,true,'upcoming cap enforced');
+echo 'PASS: 17 scheduling / cancellation rules'.PHP_EOL;

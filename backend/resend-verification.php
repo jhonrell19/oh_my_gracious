@@ -9,7 +9,7 @@ verifyCsrf();
 require_once __DIR__ . '/security.php';
 
 try {
-    securityThrottle($conn, 'mail-ip', (string)($_SERVER['REMOTE_ADDR'] ?? ''), 30);
+    securityThrottle($conn, 'mail-ip', clientIp(), 30);
     securityThrottle($conn, 'mail-email', strtolower(trim((string)($_POST['email'] ?? ''))), 5);
 } catch (Throwable $e) {
     jsonResponse('error', 'Too many requests. Wait 15 minutes.', [], 429);

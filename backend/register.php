@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/csrf.php';
-verifyCsrf();require_once __DIR__.'/security.php';try{securityThrottle($conn,'register-ip',(string)($_SERVER['REMOTE_ADDR']??''),20);}catch(Throwable $e){jsonResponse('error','Too many registrations. Wait 15 minutes.',[],429);}
+verifyCsrf();require_once __DIR__.'/security.php';try{securityThrottle($conn,'register-ip',clientIp(),20);}catch(Throwable $e){jsonResponse('error','Too many registrations. Wait 15 minutes.',[],429);}
 
 $firstName = trim((string)($_POST['first_name'] ?? ''));
 $lastName = trim((string)($_POST['last_name'] ?? ''));

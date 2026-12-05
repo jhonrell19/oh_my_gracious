@@ -5,7 +5,7 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/csrf.php';
 verifyCsrf();require_once __DIR__.'/security.php';
-try{securityThrottle($conn,'mail-ip',(string)($_SERVER['REMOTE_ADDR']??''),30);securityThrottle($conn,'mail-email',strtolower(trim((string)($_POST['email']??''))),5);}catch(Throwable $e){jsonResponse('error','Too many requests. Wait 15 minutes.',[],429);}
+try{securityThrottle($conn,'mail-ip',clientIp(),30);securityThrottle($conn,'mail-email',strtolower(trim((string)($_POST['email']??''))),5);}catch(Throwable $e){jsonResponse('error','Too many requests. Wait 15 minutes.',[],429);}
 
 $email = strtolower(trim((string)($_POST['email'] ?? '')));
 if (!filter_var($email, FILTER_VALIDATE_EMAIL)) jsonResponse('error', 'Enter a valid email address.', [], 422);
@@ -18,7 +18,7 @@ if ($row) {
     $ins = $conn->prepare('INSERT INTO password_reset_tokens (user_id,token_hash,expires_at) VALUES (?,?,?)');
     $ins->bind_param('iss', $row['id'], $hash, $expires); $ins->execute();
     $url = appUrl('reset-password.php?token=' . urlencode($raw));
-    if (APP_ENV !== 'production') $extra['reset_url'] = $url;
+    if (APP_ENV === 'local' && !runningOnRender()) $extra['reset_url'] = $url;
     else sendAppMail($email, 'Reset your Oh My Gracious password', "Reset your password here:\n\n".$url);
 }
 jsonResponse('success', 'If that email exists, a password reset link has been prepared.', $extra);

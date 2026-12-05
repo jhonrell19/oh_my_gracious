@@ -18,4 +18,12 @@ $raw=base64_decode($sealed);$raw[28]=chr(ord($raw[28])^1);
 try{openSecret(base64_encode($raw),'totp:12');expect(false,'tamper rejection');}catch(RuntimeException $e){expect(true,'tamper rejection');}
 $_ENV['APP_KEY']=base64_encode(str_repeat('x',32));
 try{openSecret($sealed,'totp:12');expect(false,'wrong key');}catch(RuntimeException $e){expect(true,'wrong key');}
+// Client IP behind Render's proxy: only the LAST X-Forwarded-For entry (appended by the proxy) is trusted.
+expect(clientIpFrom(['REMOTE_ADDR'=>'::1','HTTP_X_FORWARDED_FOR'=>'203.0.113.7'])==='203.0.113.7','render proxy client ip');
+expect(clientIpFrom(['REMOTE_ADDR'=>'::1','HTTP_X_FORWARDED_FOR'=>'1.2.3.4, 203.0.113.7'])==='203.0.113.7','forged leading xff ignored');
+expect(clientIpFrom(['REMOTE_ADDR'=>'10.0.0.5','HTTP_X_FORWARDED_FOR'=>'198.51.100.9'])==='198.51.100.9','private proxy hop');
+expect(clientIpFrom(['REMOTE_ADDR'=>'198.51.100.20','HTTP_X_FORWARDED_FOR'=>'1.2.3.4'])==='198.51.100.20','direct public client cannot spoof');
+expect(clientIpFrom(['REMOTE_ADDR'=>'::1','HTTP_X_FORWARDED_FOR'=>'not-an-ip'])==='::1','garbage xff falls back');
+expect(clientIpFrom(['REMOTE_ADDR'=>'::1'])==='::1','no xff falls back');
+expect(clientIpFrom(['REMOTE_ADDR'=>'::1','HTTP_X_FORWARDED_FOR'=>'2001:db8::1'])==='2001:db8::1','ipv6 client');
 echo "PASS: $n security checks\n";
