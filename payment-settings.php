@@ -7,7 +7,7 @@ require_once __DIR__.'/backend/payment-validation.php';
 function omgClosureName(string $session): string {
     return 'pm_closed_' . hash('sha256', $session);
 }
-function omgCheckoutClosed(mysqli $conn, array $row): bool {
+function omgCheckoutClosed(mysqli|PgMysqliConnection $conn, array $row): bool {
     $session = (string)($row['session_id'] ?? '');
     if ($session === '') return false;
     $proof = json_decode(getSetting($conn, omgClosureName($session), '{}'), true);
@@ -15,7 +15,7 @@ function omgCheckoutClosed(mysqli $conn, array $row): bool {
         && (int)($proof['booking_id'] ?? 0) === (int)$row['booking_id']
         && ($proof['status'] ?? '') === 'expired' && ($proof['livemode'] ?? null) === false;
 }
-function omgOpenCheckouts(mysqli $conn): array {
+function omgOpenCheckouts(mysqli|PgMysqliConnection $conn): array {
     $rows = $conn->query("SELECT DISTINCT r.booking_id,r.session_id,p.status AS payment_status FROM payment_checkout_requests r JOIN payments p ON p.booking_id=r.booking_id WHERE p.status NOT IN ('Paid','Refund Required','Refunded') ORDER BY r.booking_id")->fetch_all(MYSQLI_ASSOC);
     return array_values(array_filter($rows, fn($row) => !omgCheckoutClosed($conn, $row)));
 }
@@ -60,7 +60,7 @@ function omgCheckUnpaidTestSession(array $session, string $id, int $booking): ar
 }
 
 // Called only with a session retrieved over authenticated TLS using the saved TEST key.
-function omgRecordVerifiedTestPayment(mysqli $conn, array $session, int $booking): string {
+function omgRecordVerifiedTestPayment(mysqli|PgMysqliConnection $conn, array $session, int $booking): string {
     $a = $session['attributes'] ?? [];
     if (($session['type'] ?? '') !== 'checkout_session' || ($a['livemode'] ?? null) !== false
         || ($a['reference_number'] ?? '') !== 'OMG-BOOKING-' . $booking) {
@@ -111,7 +111,7 @@ function omgRecordVerifiedTestPayment(mysqli $conn, array $session, int $booking
     }
 }
 
-function omgCloseTestCheckout(mysqli $conn, int $booking, int $owner): string {
+function omgCloseTestCheckout(mysqli|PgMysqliConnection $conn, int $booking, int $owner): string {
     if (!str_starts_with(PAYMONGO_SECRET_KEY, 'sk_test_')) throw new RuntimeException('This recovery action is available only for the currently saved TEST account.');
     $lock = $conn->query("SELECT GET_LOCK('omg_payment_config',10) ok")->fetch_assoc();
     if ((int)$lock['ok'] !== 1) throw new RuntimeException('Checkout is busy. Try again.');
