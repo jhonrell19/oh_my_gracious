@@ -41,12 +41,23 @@ function omgSupabasePdo(): PDO
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
+        // Send each query with its parameters in ONE network round trip (PQexecParams)
+        // instead of prepare + execute + deallocate. Values are still sent separately
+        // from the SQL text by the server protocol, never interpolated client-side.
+        PDO::PGSQL_ATTR_DISABLE_PREPARES => true,
         PDO::ATTR_TIMEOUT => 20,
     ]);
 
     // The imported schema is private and is not exposed through Supabase's API.
-    $pdo->exec('SET search_path TO "' . $schema . '", pg_catalog');
     // Match the salon booking calendar's Manila-local date/time expectations.
-    $pdo->exec("SET TIME ZONE 'Asia/Manila'");
+    // Both settings are sent together to save a round trip.
+    $pdo->exec('SET search_path TO "' . $schema . '", pg_catalog; SET TIME ZONE \'Asia/Manila\'');
     return $pdo;
+}
+
+/** One Supabase connection per PHP request, shared by the app and the payment secret store. */
+function omgSupabaseSharedPdo(): PDO
+{
+    static $pdo = null;
+    return $pdo ??= omgSupabasePdo();
 }

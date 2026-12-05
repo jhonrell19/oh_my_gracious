@@ -22,7 +22,12 @@ async function loadConfig(){
 }
 
 
-async function userLogin(){hideMessage();const id=$('loginIdentifier').value.trim(),pw=$('loginPassword').value;if(!id||!pw)return showMessage('Enter your email and password.');const fd=withCsrf(new FormData());fd.append('identifier',id);fd.append('password',pw);try{const d=await jsonPost('backend/user-login.php',fd);if(d.status==='success')location.href=d.redirect;else showMessage(d.message);}catch(e){showMessage(e.message);}}
+// Only one sign-in request may be in flight. A second click would reach the server with the
+// pre-login session after the first one rotated it, fail CSRF (419), and overwrite the new
+// login cookie, which then logs the user out on their next click.
+let signingIn=false;
+function setSigningIn(on){signingIn=on;const b=$('loginButton');if(!b)return;if(on){b.dataset.label=b.dataset.label||b.textContent;b.textContent='Signing in...';}else if(b.dataset.label){b.textContent=b.dataset.label;}b.disabled=on;}
+async function userLogin(){if(signingIn)return;hideMessage();const id=$('loginIdentifier').value.trim(),pw=$('loginPassword').value;if(!id||!pw)return showMessage('Enter your email and password.');const fd=withCsrf(new FormData());fd.append('identifier',id);fd.append('password',pw);setSigningIn(true);try{const d=await jsonPost('backend/user-login.php',fd);if(d.status==='success'){location.href=d.redirect;return;}showMessage(d.message);}catch(e){showMessage(e.message);}setSigningIn(false);}
 async function registerUser(){
   hideMessage();
   const first=$('registerFirstName').value.trim();
@@ -118,7 +123,9 @@ function initializeGoogle(){
 async function handleGoogle(response){
   if(!response||!response.credential)return showMessage('Google did not return a sign-in credential.');
   const fd=withCsrf(new FormData());fd.append('credential',response.credential);
-  try{const d=await jsonPost('backend/google-auth.php',fd);if(d.status==='success')location.href=d.redirect;else showMessage(d.message);}catch(e){showMessage(e.message);}
+  if(signingIn)return;setSigningIn(true);
+  try{const d=await jsonPost('backend/google-auth.php',fd);if(d.status==='success'){location.href=d.redirect;return;}showMessage(d.message);}catch(e){showMessage(e.message);}
+  setSigningIn(false);
 }
 
 document.addEventListener('DOMContentLoaded',()=>{
