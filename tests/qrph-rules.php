@@ -31,4 +31,13 @@ checkQr(paymentIsVerified(null,['booking_id'=>1,'status'=>'Paid','gateway'=>'man
 checkQr(!paymentIsVerified(null,['booking_id'=>1,'status'=>'Paid','gateway'=>'manual','method'=>'Cash','verified_by'=>null]),'unverified cash refused');
 checkQr(!paymentIsVerified(null,['booking_id'=>1,'status'=>'Paid','gateway'=>'manual','method'=>'QRPH_REVERSED','verified_by'=>2]),'reversed method refused');
 checkQr(!paymentIsVerified(null,['booking_id'=>1,'status'=>'To Pay','gateway'=>'qrph_staff','method'=>'QRPH_VERIFIED']),'submitted report not paid');
+// Pay to confirm: fixed-price, unpaid, manual/QR bookings are payable while Pending or Approved only.
+require_once __DIR__.'/../backend/qrph-helper.php';
+$pay=['status'=>'To Pay','gateway'=>'manual'];
+checkQr(qrphEligible(['status'=>'Pending','amount_is_estimate'=>0],$pay),'pending booking payable');
+checkQr(qrphEligible(['status'=>'Approved','amount_is_estimate'=>0],$pay),'approved booking payable');
+foreach(['Cancelled','Rejected','Checked-in','Completed','No-show'] as $st)checkQr(!qrphEligible(['status'=>$st,'amount_is_estimate'=>0],$pay),$st.' booking not payable');
+checkQr(!qrphEligible(['status'=>'Pending','amount_is_estimate'=>1],$pay),'estimated price not payable');
+checkQr(!qrphEligible(['status'=>'Pending','amount_is_estimate'=>0],['status'=>'Paid','gateway'=>'qrph_staff']),'paid booking not payable again');
+checkQr(!qrphEligible(['status'=>'Pending','amount_is_estimate'=>0],['status'=>'Pending Online Payment','gateway'=>'paymongo']),'paymongo booking not payable by QR');
 echo "PASS: $n QR Ph rules\n";

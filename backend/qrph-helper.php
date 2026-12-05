@@ -18,7 +18,8 @@ function qrphDue($conn,array $b,array $p): int {
     if($due<=0||($terms&&(int)$terms['total_centavos']!==$total)||(int)round((float)$p['amount']*100)!==$due)throw new DomainException('The fee changed. Ask the salon to reconcile it before paying.');
     return $due;
 }
-function qrphEligible(array $b,array $p): bool {return $b['status']==='Approved'&&empty($b['amount_is_estimate'])&&$p['status']==='To Pay'&&in_array($p['gateway'],['manual','qrph_staff'],true);}
+// Pay to confirm: a fixed-price booking can be paid while Pending (awaiting approval) or Approved.
+function qrphEligible(array $b,array $p): bool {return in_array($b['status'],['Pending','Approved'],true)&&empty($b['amount_is_estimate'])&&$p['status']==='To Pay'&&in_array($p['gateway'],['manual','qrph_staff'],true);}
 // Single salon: active receptionist and owner accounts have salon-wide review scope.
 // requireLogin rechecks current role, active state, session and staff MFA on each request.
 function qrphRequireStaff(): void {requireLogin();if(!in_array($_SESSION['role']??'',['admin','super_admin'],true)){http_response_code(403);exit('Access denied.');}}

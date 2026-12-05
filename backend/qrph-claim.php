@@ -10,7 +10,7 @@ try{
  $conn->begin_transaction();
  $b=facultyQuery($conn,'SELECT * FROM bookings WHERE id=? AND user_id=? FOR UPDATE',[$id,$uid])[0]??null;
  $p=facultyQuery($conn,'SELECT * FROM payments WHERE booking_id=? FOR UPDATE',[$id])[0]??null;
- if(!$b||!$p||!qrphEligible($b,$p))throw new DomainException('Only your approved, unpaid fixed-price booking can use QR payment.');
+ if(!$b||!$p||!qrphEligible($b,$p))throw new DomainException('Only your unpaid, fixed-price booking that is pending or approved can use QR payment.');
  $due=qrphDue($conn,$b,$p);
  $qr=facultyQuery($conn,'SELECT sha256 FROM payment_qr_code WHERE id=1')[0];
  if(!hash_equals($qr['sha256'],(string)($_POST['qr_sha256']??'')))throw new DomainException('The salon QR changed. Contact staff if you already paid the previous QR; do not pay again.');
