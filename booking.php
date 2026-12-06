@@ -3,6 +3,8 @@ require_once __DIR__ . '/backend/authorization.php';
 require_once __DIR__ . '/backend/db.php';
 require_once __DIR__ . '/backend/csrf.php';
 requireCustomer();
+require_once __DIR__.'/backend/late-policy.php';runLatePolicySweep($conn); // auto-cancel bookings past the late grace period
+
 
 $_SESSION['booking_requests'] = array_slice($_SESSION['booking_requests'] ?? [], -20, null, true);
 $requestToken=bin2hex(random_bytes(24));

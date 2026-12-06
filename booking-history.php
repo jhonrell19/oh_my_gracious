@@ -4,6 +4,8 @@ require_once __DIR__.'/backend/db.php';
 require_once __DIR__.'/backend/csrf.php';
 require_once __DIR__.'/backend/booking-helper.php';
 requireCustomer();
+require_once __DIR__.'/backend/late-policy.php';runLatePolicySweep($conn); // auto-cancel bookings past the late grace period
+
 require_once __DIR__.'/backend/qrph-helper.php';
 $qrAvailable=qrphEnabled($conn);
 $uid=(int)$_SESSION['user_id'];

@@ -4,6 +4,7 @@ require_once __DIR__.'/backend/db.php';
 require_once __DIR__.'/backend/csrf.php';
 
 require_once __DIR__.'/backend/faculty.php';
+require_once __DIR__.'/backend/booking-helper.php';
 requireSuperAdmin();
 
 $message = '';
@@ -92,17 +93,18 @@ $techs = $conn->query(
 
 <?php require __DIR__.'/includes/owner-nav.php'; ?>
 
-<main class="page-wrap"><div class="button-row"><a class="btn secondary" href="technician-schedules.php">Working schedules</a><a class="btn secondary" href="system-settings.php#booking-settings">Booking settings</a></div>
+<main class="page-wrap"><div class="button-row"><a class="btn secondary" href="technician-schedules.php">Working schedules</a><a class="btn secondary" href="#fixed-booking-times">Fixed booking times</a><a class="btn secondary" href="faculty-settings.php">Booking policies</a><a class="btn secondary" href="system-settings.php#booking-settings">Booking settings</a></div>
     <div class="page-heading">
         <div>
             <p class="eyebrow">STAFF PREFERENCES</p>
             <h1>Technicians</h1>
             <p>
-                Maintain the technicians customers may select as a preference.
+                Manage technicians, their working schedules and the salon's fixed booking times.
             </p>
         </div>
     </div>
 
+    <?php if (isset($_GET['slot_saved'])) { $message = 'Fixed booking time updated.'; $type = 'success'; } elseif (isset($_GET['slot_error'])) { $message = 'Fixed booking time could not be saved.'; $type = 'error'; } ?>
     <?php if ($message): ?>
         <div class="alert <?=h($type)?>">
             <?=h($message)?>
@@ -274,6 +276,7 @@ $techs = $conn->query(
             </table>
         </div>
     </section>
+    <?php require __DIR__.'/includes/fixed-booking-times.php'; ?>
 </main>
 
 <script src="js/site-ui.js?v=2" defer></script>

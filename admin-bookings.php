@@ -1,5 +1,7 @@
 <?php
 require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';require_once __DIR__.'/backend/csrf.php';require_once __DIR__.'/backend/faculty.php';requireSalonStaff();
+require_once __DIR__.'/backend/late-policy.php';runLatePolicySweep($conn); // auto-cancel bookings past the late grace period
+
 require_once __DIR__.'/backend/qrph-helper.php';
 $qrCount=qrphTablesReady($conn)?(int)facultyQuery($conn,"SELECT count(*) n FROM payment_claim WHERE status='submitted'")[0]['n']:0;
 $scheduleEnabled=facultyReady($conn);$technicians=$scheduleEnabled?facultyQuery($conn,"SELECT id,full_name FROM technicians WHERE status='active' ORDER BY full_name"):[];
