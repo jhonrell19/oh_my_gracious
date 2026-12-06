@@ -41,3 +41,30 @@ function customerBookingLimitError(int $upcomingPending, int $upcomingActive): ?
     }
     return null;
 }
+
+/**
+ * Late-arrival policy: a booking that has not been checked in by start + grace minutes is
+ * closed automatically. Bookings with a payment in flight (PayMongo checkout or a QR claim
+ * awaiting staff review) are left for staff, so no customer payment is stranded.
+ * Returns the new status ('No-show' for approved bookings, 'Cancelled' for ones the salon
+ * never confirmed) or null when nothing should happen.
+ *
+ * Never auto-cancels a PAID booking the salon never approved: the customer is not at fault,
+ * and the no-refund policy would cost them their payment. Only acts within $windowHours of
+ * becoming late, so turning the policy on never sweeps up old records; older ones stay for staff.
+ */
+const OMG_LATE_POLICY_WINDOW_HOURS = 24;
+function lateBookingAutoStatus(array $booking, int $graceMinutes, int $now, bool $openPaymentClaim, int $windowHours = OMG_LATE_POLICY_WINDOW_HOURS): ?string
+{
+    if ($graceMinutes <= 0 || $openPaymentClaim) return null;
+    $status = (string)($booking['status'] ?? '');
+    if (!in_array($status, ['Pending', 'Approved'], true)) return null;
+    $payment = (string)($booking['payment_status'] ?? '');
+    if ($payment === 'Pending Online Payment') return null;
+    if ($status === 'Pending' && $payment === 'Paid') return null;
+    $start = strtotime((string)($booking['booking_date'] ?? '') . ' ' . (string)($booking['booking_time'] ?? ''));
+    if ($start === false) return null;
+    $lateFrom = $start + $graceMinutes * 60;
+    if ($now < $lateFrom || $now > $lateFrom + $windowHours * 3600) return null;
+    return $status === 'Approved' ? 'No-show' : 'Cancelled';
+}

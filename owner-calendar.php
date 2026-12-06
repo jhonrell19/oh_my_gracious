@@ -1,5 +1,7 @@
 <?php
 require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';require_once __DIR__.'/backend/faculty.php';requireSuperAdmin();
+require_once __DIR__.'/backend/late-policy.php';runLatePolicySweep($conn); // auto-cancel bookings past the late grace period
+
 $month=(string)($_GET['month']??date('Y-m'));if(!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/',$month))$month=date('Y-m');$from=$month.'-01';$to=date('Y-m-d',strtotime($from.' +1 month'));
 $extra=facultyReady($conn)?'t.full_name technician_name':'NULL technician_name';$join=facultyReady($conn)?' LEFT JOIN technician_assignments a ON a.booking_id=b.id LEFT JOIN technicians t ON t.id=a.technician_id ':'';
 $rows=facultyQuery($conn,'SELECT b.id,b.full_name,b.service_type,b.booking_date,b.booking_time,b.status,b.payment_status,b.total_duration_minutes,'.$extra.' FROM bookings b'.$join.' WHERE b.booking_date>=? AND b.booking_date<? ORDER BY b.booking_date,b.booking_time',[$from,$to]);$days=[];foreach($rows as $r)$days[$r['booking_date']][]=$r;

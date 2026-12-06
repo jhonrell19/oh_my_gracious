@@ -27,6 +27,7 @@ jobs:
           php tests/security-validation.php
           php tests/faculty-rules.php
           php tests/qrph-rules.php
+          php tests/report-rules.php
       - name: Verify permanent PayMongo webhook URL
         run: php tests/payment-webhook-url.php
       - uses: actions/setup-node@v4

@@ -1,5 +1,7 @@
 <?php
 require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';requireRegularAdmin();
+require_once __DIR__.'/backend/late-policy.php';runLatePolicySweep($conn); // auto-cancel bookings past the late grace period
+
 $today=date('Y-m-d');
 function countQuery(mysqli|PgMysqliConnection $conn,string $sql):int{return (int)$conn->query($sql)->fetch_assoc()['total'];}
 $totalToday=countQuery($conn,"SELECT COUNT(*) total FROM bookings WHERE booking_date=CURDATE()");
