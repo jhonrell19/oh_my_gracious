@@ -4,79 +4,80 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Account | Oh My Gracious</title>
-  <link rel="stylesheet" href="css/style.css?v=20261123-scroll-right-v1">
+  <link rel="stylesheet" href="css/style.css?v=menu2">
 </head>
 <body class="auth-body">
 <main class="auth-shell">
   <section class="auth-brand-panel">
-    <a href="index.html" class="brand-mark salon-login-brand"><img src="assets/oh-my-gracious-logo.png" alt="Oh My Gracious salon logo"><span>Oh My Gracious</span></a>
+    <a href="index.html" class="brand-mark salon-login-brand"><img src="assets/oh-my-gracious-logo.png" alt="Oh My Gracious home"></a>
     <div>
-      <p class="eyebrow">SALON EXPERIENCE</p>
-      <h1>Book, personalize, and manage your salon visits.</h1>
-      <p>Welcome to Oh My Gracious, where beauty meets relaxation. Discover our salon services, explore nail designs, and schedule your next appointment with ease.</p>
+      <h1>Your next visit, booked in a few taps.</h1>
+      <p>Choose from the salon's menu, pick a time, and try nail shades on your own hand before you come in.</p>
     </div>
-    <p class="muted-light">Whether you're treating yourself or preparing for a special occasion, we're here to make every salon visit a beautiful experience.</p>
+    <ul class="auth-shade-rack" aria-hidden="true"><li style="--shade:#d98a9b"></li><li style="--shade:#c8102e"></li><li style="--shade:#a8715a"></li><li style="--shade:#9bb09a"></li><li style="--shade:#c3aedb"></li><li style="--shade:#1b1b22"></li></ul>
+    <p class="muted-light">Oh My Gracious Beauty Lounge &amp; Wellness, Tanza, Cavite</p>
   </section>
 
   <!-- Right-side scroll container: the left branding remains stationary on desktop. -->
   <div class="auth-form-scroll">
   <section class="auth-card">
     <div class="auth-card-head">
-      <img src="assets/oh-my-gracious-logo.png" class="salon-auth-card-logo" alt="Oh My Gracious salon logo">
-      <p class="eyebrow salon-auth-name">OH MY GRACIOUS</p>
-      <h2 id="formTitle">Welcome Back</h2>
-      <p id="formSubtitle" class="muted">Sign in to continue</p>
+      <h2 id="formTitle">Sign in</h2>
+      <p id="formSubtitle" class="muted">Use the email you registered with, or Google.</p>
     </div>
     <div id="authMessage" class="alert hidden" role="status"></div>
 
     <div id="loginForm">
-      <label for="loginIdentifier">Email Address</label>
+      <label for="loginIdentifier">Email</label>
       <input id="loginIdentifier" type="email" autocomplete="username" placeholder="name@example.com">
       <label for="loginPassword">Password</label>
       <div class="password-eye-wrap"><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter password"><button class="password-eye-toggle" type="button" data-toggle-password="loginPassword" aria-controls="loginPassword" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
       <div class="form-inline-between">
-        <span><a href="resend-verification.html">Resend verification</a> · <a href="forgot-password.html">Forgot password?</a></span>
+        <a href="forgot-password.html">Forgot password?</a><a href="resend-verification.html">Resend verification email</a>
       </div>
-      <button id="loginButton" class="btn primary full" type="button">Sign In</button>
+      <button id="loginButton" class="btn primary full" type="button">Sign in</button>
       <div class="divider"><span>or</span></div>
       <div class="google-auth-wrap">
         <div id="googleButton" class="google-slot" aria-label="Continue with Google"></div>
         <button id="googleDisabledLogin" class="btn social google-fallback full hidden" type="button" disabled><span class="google-g">G</span> Continue with Google</button>
       </div>
-      <p class="field-help center-text">Google accounts are matched by verified Google email. The same Google account cannot create duplicate customer records.</p>
-      <p class="auth-switch">Don't have an account? <button type="button" class="link-button" id="showRegisterBtn">Create Account</button></p>
+            <p class="auth-switch">Don't have an account? <button type="button" class="link-button" id="showRegisterBtn">Create an account</button></p>
     </div>
 
     <div id="registerForm" class="hidden">
-      <div class="section-kicker">Customer Registration</div>
+      <fieldset class="form-section"><legend>About you</legend>
       <div class="form-grid two">
-        <div class="field"><label for="registerFirstName">First Name *</label><input id="registerFirstName" type="text" autocomplete="given-name" maxlength="80" placeholder="Juan" required></div><div class="field"><label for="registerLastName">Last Name *</label><input id="registerLastName" type="text" autocomplete="family-name" maxlength="80" placeholder="Dela Cruz" required></div>
-        <div class="field"><label for="registerEmail">Email Address *</label><input id="registerEmail" type="email" autocomplete="email" placeholder="name@example.com"></div>
-        <div class="field"><label for="registerPhone">Contact Number *</label><input id="registerPhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="09XXXXXXXXX" maxlength="11" minlength="11" pattern="09[0-9]{9}" title="Enter an 11-digit Philippine mobile number starting with 09" required></div>
-        <div class="field"><label for="registerPassword">Password *</label><div class="password-eye-wrap"><input id="registerPassword" type="password" autocomplete="new-password" data-password-rules data-min="8"><button class="password-eye-toggle" type="button" data-toggle-password="registerPassword" aria-controls="registerPassword" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
-        <div class="field"><label for="registerConfirmPassword">Confirm Password *</label><div class="password-eye-wrap"><input id="registerConfirmPassword" type="password" autocomplete="new-password" data-password-match="#registerPassword"><button class="password-eye-toggle" type="button" data-toggle-password="registerConfirmPassword" aria-controls="registerConfirmPassword" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
-      </div>
-      <div class="section-kicker">Optional Salon Preferences</div>
+        <div class="field"><label for="registerFirstName">First name</label><input id="registerFirstName" type="text" autocomplete="given-name" maxlength="80" required></div>
+        <div class="field"><label for="registerLastName">Last name</label><input id="registerLastName" type="text" autocomplete="family-name" maxlength="80" required></div>
+        <div class="field"><label for="registerEmail">Email</label><input id="registerEmail" type="email" autocomplete="email" required></div>
+        <div class="field"><label for="registerPhone">Mobile number</label><input id="registerPhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="09XXXXXXXXX" maxlength="11" minlength="11" pattern="09[0-9]{9}" title="Enter an 11-digit Philippine mobile number starting with 09" required></div>
+      </div></fieldset>
+      <fieldset class="form-section"><legend>Password</legend>
       <div class="form-grid two">
-        <div class="field span-2"><label for="registerDob">Date of Birth</label><input id="registerDob" type="date"></div>
-        <div class="field span-2"><label for="registerNailPreferences">Nail Preferences</label><textarea id="registerNailPreferences" rows="3" placeholder="Example: short almond, gel polish, neutral colors"></textarea></div>
-        <div class="field span-2"><label for="registerAllergies">Allergies / Sensitivities</label><textarea id="registerAllergies" rows="3" placeholder="Optional service safety notes"></textarea></div>
-      </div>
+        <div class="field"><label for="registerPassword">Password</label><div class="password-eye-wrap"><input id="registerPassword" type="password" autocomplete="new-password" data-password-rules data-min="8"><button class="password-eye-toggle" type="button" data-toggle-password="registerPassword" aria-controls="registerPassword" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+        <div class="field"><label for="registerConfirmPassword">Confirm password</label><div class="password-eye-wrap"><input id="registerConfirmPassword" type="password" autocomplete="new-password" data-password-match="#registerPassword"><button class="password-eye-toggle" type="button" data-toggle-password="registerConfirmPassword" aria-controls="registerConfirmPassword" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+      </div></fieldset>
+      <fieldset class="form-section"><legend>For your appointments</legend>
+      <div class="field"><label for="registerAllergies">Allergies or sensitivities</label><textarea id="registerAllergies" rows="2" required aria-describedby="allergyHelp" placeholder="For example: latex, acetone. Enter N/A if none."></textarea><p class="field-help" id="allergyHelp">Required, so your technician can prepare safely. Enter N/A if you have none.</p></div>
+      <div class="form-grid two">
+        <div class="field"><label for="registerNailPreferences">Nail preferences <span class="optional">optional</span></label><textarea id="registerNailPreferences" rows="2" placeholder="Short almond, gel, neutral colours"></textarea></div>
+        <div class="field"><label for="registerDob">Date of birth <span class="optional">optional</span></label><input id="registerDob" type="date"></div>
+      </div></fieldset>
       <label class="check-row privacy-consent"><input type="checkbox" id="registerConsent"> I confirm that the information is correct and agree to the salon's account and privacy terms.</label>
-      <button id="registerButton" class="btn primary full" type="button">Create Customer Account</button>
+      <button id="registerButton" class="btn primary full" type="button">Create account</button>
       <p class="auth-switch">Already registered but didn't receive the verification email? <button id="resendRegisterVerification" class="link-button" type="button">Resend verification email</button></p>
       <div class="divider"><span>or register with</span></div>
       <div class="google-auth-wrap">
         <div id="googleRegisterButton" class="google-slot" aria-label="Sign up with Google"></div>
         <button id="googleDisabledRegister" class="btn social google-fallback full hidden" type="button" disabled><span class="google-g">G</span> Sign up with Google</button>
       </div>
-      <p class="field-help center-text">Google registration creates one customer account per verified Google identity/email. If the email already belongs to a customer, Google is linked to that same account instead of creating another.</p>
-      <p class="auth-switch">Already have an account? <button type="button" class="link-button" id="showLoginBtn">Sign In</button></p>
+      <p class="field-help center-text">Already have an account with this email? Google signs you into it instead of making a new one.</p>
+      <p class="auth-switch">Already have an account? <button type="button" class="link-button" id="showLoginBtn">Sign in</button></p>
     </div>
   </section>
   </div>
 </main>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="js/auth.js?v=20261205-single-signin"></script>
-<script src="js/site-ui.js?v=2" defer></script><script src="js/password-strength.js?v=1" defer></script></body>
+<script src="js/auth.js?v=20261208-menu"></script>
+<script src="js/site-ui.js?v=3" defer></script><script src="js/password-strength.js?v=1" defer></script></body>
 </html>

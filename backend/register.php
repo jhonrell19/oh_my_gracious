@@ -27,6 +27,7 @@ $allergyNotes = trim((string)($_POST['allergy_notes'] ?? ''));
 if ($fullName === '' || $email === '' || $phone === null || $password === '' || $confirm === '') {
     jsonResponse('error', 'Please complete all required registration fields.', [], 422);
 }
+if ($allergyNotes === '') jsonResponse('error', 'Allergies are required. Enter N/A if you have none.', [], 422);
 if (!filter_var($email, FILTER_VALIDATE_EMAIL)) jsonResponse('error', 'Please enter a valid email address.', [], 422);
 if ($password !== $confirm) jsonResponse('error', 'The passwords do not match.', [], 422);
 require_once __DIR__ . '/password-rules.php';

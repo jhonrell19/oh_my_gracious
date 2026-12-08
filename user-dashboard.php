@@ -8,43 +8,28 @@ $s=$conn->prepare("SELECT COUNT(*) total FROM bookings WHERE user_id=? AND booki
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <title>Customer Dashboard | Oh My Gracious</title>
-        <link rel="stylesheet" href="css/style.css">
+        <link rel="stylesheet" href="css/style.css?v=menu2">
     </head>
     <body>
-        <header class="navbar">
-            <div class="logo">
-                <img src="assets/oh-my-gracious-logo.png" class="salon-logo-image" alt="" loading="eager">
-                <span class="salon-brand-title">Oh My Gracious</span>
-            </div>
-            <nav>
-                <a class="active" href="user-dashboard.php">Dashboard</a>
-                <a href="booking.php">Book</a>
-                <a href="booking-history.php">History</a>
-                <a href="ar-3d-nails.php">AR Try-On</a>
-                <a href="saved-designs.php">Saved Designs</a>
-                <a href="account.php">My Account</a>
-                <a href="logout.php" class="logout-btn">Logout</a>
-            </nav></header><main class="page-wrap">
-                <section class="hero-dashboard">
-                    <div><p class="eyebrow">CUSTOMER PORTAL</p>
-                    <h1>Good Day, <?=h($_SESSION['full_name'])?></h1>
-                    <p>Plan your salon visit, preview nail styles with AR, and keep your preferences in one account.</p>
-                    <div class="button-row">
-                        <a class="btn primary" href="booking.php">Book an Appointment</a>
-                    </div>
-                </div>
-                <div class="hero-mini-card">
-                    <span>Upcoming Appointments</span>
-                    <strong><?=$upcoming?></strong>
-                    <?php if($next):?>
-                        <p>Next: <?=h(date('M j, g:i A',strtotime($next['booking_date'].' '.$next['booking_time'])))?></p>
-                        <?php else:?>
-                            <p>No upcoming booking.</p>
-                            <?php endif;?>
-                        </div>
-                    </section>
-                    <div class="management-grid customer-actions">
-                        <a class="management-card" href="booking.php">
-                            <span>01</span>
-                            <h3>Book Multiple Services</h3>
-                            <p>Combine any currently available salon services in one appointment.</p></a><a class="management-card" href="ar-3d-nails.php"><span>02</span><h3>AR Nail Try-On</h3><p>Preview color, shape, and finish on your hand before you decide.</p></a><a class="management-card" href="saved-designs.php"><span>03</span><h3>Saved Designs</h3><p><?=$designs?> saved design<?= $designs===1?'':'s'?> ready to attach to a booking.</p></a><a class="management-card" href="account.php"><span>04</span><h3>My Account</h3><p>Manage contact information, technician preference, allergies, and security.</p></a></div></main><script src="js/site-ui.js?v=2" defer></script><script src="js/booking-notifications.js?v=1" defer></script></body></html>
+        <?php require __DIR__.'/includes/customer-nav.php'; ?><main class="page-wrap narrow">
+<div class="page-heading"><div><h1>Good day, <?=h(strtok((string)$_SESSION['full_name'],' '))?></h1><p>Your visits, nail ideas and account.</p></div></div>
+<section class="panel next-visit" aria-labelledby="nextVisitHeading">
+<?php if($next):?>
+<h2 id="nextVisitHeading">Your next visit</h2>
+<p class="next-visit-when"><?=h(date('l, F j',strtotime($next['booking_date'])))?> at <?=h(date('g:i A',strtotime($next['booking_time'])))?></p>
+<p class="next-visit-what"><?=h($next['service_type'])?> <?=statusPill($next['status'])?></p>
+<div class="button-row"><a class="btn primary" href="booking-history.php">View or pay</a><a class="btn ghost" href="booking.php">Book another visit</a></div>
+<?php if($upcoming>1):?><p class="muted"><?=$upcoming-1?> more upcoming <?=$upcoming-1===1?'visit':'visits'?> in your history.</p><?php endif;?>
+<?php else:?>
+<h2 id="nextVisitHeading">No visit booked yet</h2>
+<p>Choose your services and a time that suits you. The salon confirms your booking.</p>
+<div class="button-row"><a class="btn primary" href="booking.php">Book a visit</a></div>
+<?php endif;?>
+</section>
+<ul class="link-list customer-links">
+<li><a href="ar-3d-nails.php"><strong>Try nail shades</strong><span>See colour, shape and finish on your own hand.</span></a></li>
+<li><a href="gallery.php"><strong>Our work</strong><span>Photos of finished sets to inspire your next look.</span></a></li>
+<li><a href="booking-history.php"><strong>Booking history</strong><span>Past and upcoming visits, payments and receipts.</span></a></li>
+<li><a href="account.php"><strong>My account</strong><span>Contact details, preferred technician, allergies and password.</span></a></li>
+</ul>
+</main><script src="js/site-ui.js?v=3" defer></script><script src="js/booking-notifications.js?v=2" defer></script></body></html>

@@ -111,7 +111,7 @@ $like='%'.mb_strtolower($search).'%';$serviceQuery->bind_param('sss',$like,$like
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Services & Pricing | Oh My Gracious</title>
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=menu2">
 </head>
 <body>
 <?php require __DIR__.'/includes/owner-nav.php'; ?>
@@ -119,8 +119,8 @@ $like='%'.mb_strtolower($search).'%';$serviceQuery->bind_param('sss',$like,$like
 <main class="page-wrap">
     <div class="page-heading">
         <div>
-            <p class="eyebrow">SERVICE CATALOG</p>
-            <h1>Services & Pricing</h1>
+            
+            <h1>Services and prices</h1>
             <p>These prices are fully owner-managed. Use Fixed for normal services, Per Nail for nail-art charges, and Range when the final price depends on the client's condition or service requirement.</p>
         </div>
     </div>
@@ -259,5 +259,5 @@ $like='%'.mb_strtolower($search).'%';$serviceQuery->bind_param('sss',$like,$like
         </div>
     </section>
 </main>
-<script src="js/site-ui.js?v=2" defer></script></body>
+<script src="js/site-ui.js?v=3" defer></script></body>
 </html>

@@ -54,7 +54,8 @@
     const pad = { l: kind === 'peso' ? 58 : 34, r: 14, t: 12, b: 26 };
     const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
     const values = data.map(d => Number(d[1]));
-    const top = niceMax(Math.max(...values));
+    // An all-zero peso series would round to ₱1 and label the half line "₱1" too.
+    const top = Math.max(niceMax(Math.max(...values)), kind === 'peso' ? 100 : 2);
     const x = i => pad.l + (data.length === 1 ? iw / 2 : i * iw / (data.length - 1));
     const y = v => pad.t + ih - (v / top) * ih;
 

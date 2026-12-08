@@ -3,8 +3,8 @@ let authConfig = { csrf_token: '', google_enabled: false, google_client_id: '' }
 const $ = (id) => document.getElementById(id);
 function showMessage(message, type='error'){const box=$('authMessage');box.className='alert '+type;box.textContent=message;}
 function hideMessage(){const box=$('authMessage');box.className='alert hidden';box.textContent='';}
-function showRegister(){hideMessage();$('formTitle').textContent='Create Your Account';$('formSubtitle').textContent='Register with email or Google';$('loginForm').classList.add('hidden');$('registerForm').classList.remove('hidden');}
-function showLogin(){hideMessage();$('formTitle').textContent='Welcome Back';$('formSubtitle').textContent='Sign in to continue';$('registerForm').classList.add('hidden');$('loginForm').classList.remove('hidden');}
+function showRegister(){hideMessage();$('formTitle').textContent='Create your account';$('formSubtitle').textContent='Book visits, save nail designs and pay online.';$('loginForm').classList.add('hidden');$('registerForm').classList.remove('hidden');}
+function showLogin(){hideMessage();$('formTitle').textContent='Sign in';$('formSubtitle').textContent='Use the email you registered with, or Google.';$('registerForm').classList.add('hidden');$('loginForm').classList.remove('hidden');}
 function strongPassword(p){return p.length>=8&&/[A-Z]/.test(p)&&/[a-z]/.test(p)&&/[0-9]/.test(p)&&/[^A-Za-z0-9]/.test(p);}
 function withCsrf(fd){fd.append('csrf_token',authConfig.csrf_token);return fd;}
 async function jsonPost(url,fd){const r=await fetch(url,{method:'POST',body:fd,headers:{'Accept':'application/json'}});let data;try{data=await r.json();}catch{throw new Error('The server returned an invalid response.');}return data;}
@@ -42,6 +42,7 @@ async function registerUser(){
   if(!/^09\d{9}$/.test(phone))return showMessage('Enter an 11-digit mobile number starting with 09.');
   if(!strongPassword(pw))return showMessage('Password does not meet the security rules.');
   if(pw!==cp)return showMessage('Passwords do not match.');
+  if(!$('registerAllergies').value.trim()){$('registerAllergies').focus();return showMessage('Tell us about any allergies. Enter N/A if you have none.');}
   if(!$('registerConsent').checked)return showMessage('Please confirm the privacy/account terms.');
   const fd=withCsrf(new FormData());
   [['first_name',first],['last_name',last],['email',email],['phone_number',phone],['password',pw],['confirm_password',cp],['date_of_birth',$('registerDob').value],['nail_preferences',$('registerNailPreferences').value.trim()],['allergy_notes',$('registerAllergies').value.trim()]].forEach(([k,v])=>fd.append(k,v));

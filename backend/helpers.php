@@ -10,6 +10,14 @@ function h(?string $value): string
     return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 }
 
+/** A status word with a colour hint, e.g. "Pending" -> <span class="status s-pending">Pending</span>. */
+function statusPill(?string $label): string
+{
+    $label = trim((string)$label);
+    $key = preg_replace('/[^a-z0-9]+/', '-', strtolower($label)) ?? '';
+    return '<span class="status s-' . h(trim($key, '-')) . '">' . h($label !== '' ? $label : '—') . '</span>';
+}
+
 function appUrl(string $path = ''): string
 {
     return APP_URL . ($path !== '' ? '/' . ltrim($path, '/') : '');
