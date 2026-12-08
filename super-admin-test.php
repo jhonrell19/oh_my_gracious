@@ -22,7 +22,7 @@ requireSuperAdmin();
         Super Admin Test
     </title>
 
-</head>
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
 
 <body>
 

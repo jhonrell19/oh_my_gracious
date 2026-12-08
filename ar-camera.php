@@ -19,7 +19,7 @@ if ($_SESSION["role"] !== "user") {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Real AR Nail Try-On</title>
   <link rel="stylesheet" href="css/style.css?v=menu2">
-</head>
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
 <body>
 
 <header class="navbar">

@@ -36,7 +36,7 @@ $cssVersion = @filemtime(__DIR__ . '/css/ar-tryon.css') ?: 1;
   <title>AI AR Nail Try-On | Oh My Gracious</title>
   <link rel="stylesheet" href="css/style.css?v=menu2">
   <link rel="stylesheet" href="css/ar-tryon.css?v=<?= (int)$cssVersion ?>">
-</head>
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
 <body>
 <header class="navbar">
   <div class="logo"><img src="assets/oh-my-gracious-logo.png" class="salon-logo-image" alt="" loading="eager"><span class="salon-brand-title">Oh My Gracious</span></div>

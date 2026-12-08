@@ -88,7 +88,7 @@ $techs = $conn->query(
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Technicians | Oh My Gracious</title>
     <link rel="stylesheet" href="css/style.css?v=menu2">
-</head>
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
 <body>
 
 <?php require __DIR__.'/includes/owner-nav.php'; ?>
