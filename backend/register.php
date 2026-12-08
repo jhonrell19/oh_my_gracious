@@ -29,8 +29,9 @@ if ($fullName === '' || $email === '' || $phone === null || $password === '' || 
 }
 if (!filter_var($email, FILTER_VALIDATE_EMAIL)) jsonResponse('error', 'Please enter a valid email address.', [], 422);
 if ($password !== $confirm) jsonResponse('error', 'The passwords do not match.', [], 422);
-if (strlen($password) > 72 || strlen($password) < 8 || !preg_match('/[A-Z]/', $password) || !preg_match('/[a-z]/', $password) || !preg_match('/[0-9]/', $password) || !preg_match('/[^A-Za-z0-9]/', $password)) {
-    jsonResponse('error', 'Password must have at least 8 characters, uppercase, lowercase, a number, and a special character.', [], 422);
+require_once __DIR__ . '/password-rules.php';
+if (!passwordMeetsRules($password, OMG_PASSWORD_MIN_CUSTOMER)) {
+    jsonResponse('error', passwordRulesSentence(OMG_PASSWORD_MIN_CUSTOMER), [], 422);
 }
 
 $dobValue = null;

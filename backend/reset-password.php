@@ -7,8 +7,13 @@ require_once __DIR__ . '/csrf.php';
 verifyCsrf();
 $token=trim((string)($_POST['token']??''));$password=(string)($_POST['password']??'');$confirm=(string)($_POST['confirm_password']??'');
 if($token===''||$password===''||$password!==$confirm)jsonResponse('error','Invalid reset request.',[],422);
-if(strlen($password)>72||strlen($password)<12||!preg_match('/[A-Z]/',$password)||!preg_match('/[a-z]/',$password)||!preg_match('/[0-9]/',$password)||!preg_match('/[^A-Za-z0-9]/',$password))jsonResponse('error','Password does not meet the security rules.',[],422);
+require_once __DIR__ . '/password-rules.php';
 $hash=hash('sha256',$token);
+// The minimum length depends on the account: customers 8, staff 12.
+$roleStmt=$conn->prepare('SELECT u.role FROM password_reset_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND t.used_at IS NULL AND t.expires_at>NOW() LIMIT 1');$roleStmt->bind_param('s',$hash);$roleStmt->execute();$roleRow=$roleStmt->get_result()->fetch_assoc();
+if(!$roleRow)jsonResponse('error','This reset link is invalid or expired.',[],400);
+$minLength=passwordMinLengthForRole((string)$roleRow['role']);
+if(!passwordMeetsRules($password,$minLength))jsonResponse('error',passwordRulesSentence($minLength),[],422);
 $newHash=password_hash($password,PASSWORD_DEFAULT);
 try{
     $conn->begin_transaction();
