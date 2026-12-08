@@ -99,7 +99,8 @@ function bookingServiceSummary(array $services, array $quantities = []): string
 
 function validBookingDate(mysqli|PgMysqliConnection $conn, string $date): bool
 {
-    $parsed = DateTime::createFromFormat('Y-m-d', $date);
+    // '!' = midnight; without it the current time of day is attached and the last allowed day fails.
+    $parsed = DateTime::createFromFormat('!Y-m-d', $date);
     if (!$parsed || $parsed->format('Y-m-d') !== $date) return false;
     $today = new DateTime('today');
     $max = (clone $today)->modify('+' . max(1, (int)getSetting($conn, 'booking_days_ahead', '90')) . ' days');
@@ -159,40 +160,36 @@ function occupiedSlotTimes(mysqli|PgMysqliConnection $conn, string $date, string
 
 function candidateStartTimes(mysqli|PgMysqliConnection $conn, string $date, int $durationMinutes=60): array
 {
-    $rows=effectiveSlotRows($conn,$date);$out=[];$lookup=[];
+    return slotAvailabilityForDate($date, effectiveSlotRows($conn,$date), array_column(bookingSlotTemplates($conn,true),'slot_time'), bookingSlotMinutes($conn), $durationMinutes, time());
+}
+
+/**
+ * Open start times across a date range for staff search, with ONE inventory query for the
+ * whole range (instead of three queries per day). Uses the same rules as the booking page.
+ * Returns [Y-m-d => rows from slotAvailabilityForDate()] for valid booking dates only.
+ */
+function openTimesInRange(mysqli|PgMysqliConnection $conn, string $from, int $days, int $durationMinutes=60): array
+{
+    $templates=bookingSlotTemplates($conn,true);
+    $activeTimes=array_column($templates,'slot_time');
     $interval=bookingSlotMinutes($conn);
-    $activeTimes=array_column(bookingSlotTemplates($conn,true),'slot_time');
-    foreach ($rows as $r) $lookup[substr((string)$r['slot_time'],0,5)]=$r;
-    foreach($rows as $row){
-        $coverage=coveredTimesForDuration($activeTimes,(string)$row['slot_time'],$durationMinutes,$interval);
-        $isPast=$date===date('Y-m-d') && strtotime($date.' '.$row['slot_time'])<=time();
-        $remaining=50;$reason='';
-        if (!$coverage) {$reason='not_enough_time';$remaining=0;}
-        foreach ($coverage as $part){
-            $covered=$lookup[substr($part,0,5)]??null;
-            if (!$covered || $covered['slot_status']==='closed') {$reason='closed';$remaining=0;break;}
-            $left=max(0,(int)$covered['capacity']-(int)$covered['reserved_count']);
-            $remaining=min($remaining,$left);
-            if ($left===0) $reason='full';
+    $to=date('Y-m-d',strtotime($from.' +'.max(1,$days).' days'));
+    $s=$conn->prepare('SELECT slot_date,slot_time,capacity,status,reason,reserved_count FROM booking_slot_inventory WHERE slot_date>=? AND slot_date<?');
+    $s->bind_param('ss',$from,$to);$s->execute();
+    $overrides=[];
+    foreach($s->get_result()->fetch_all(MYSQLI_ASSOC) as $o)$overrides[substr((string)$o['slot_date'],0,10)][substr((string)$o['slot_time'],0,5)]=$o;
+    $result=[];$now=time();
+    for($d=$from;$d<$to;$d=date('Y-m-d',strtotime($d.' +1 day'))){
+        if(!validBookingDate($conn,$d))continue;
+        $rows=[];
+        foreach($templates as $t){
+            $o=$overrides[$d][substr((string)$t['slot_time'],0,5)]??null;
+            $rows[]=['id'=>$t['id'],'slot_time'=>$t['slot_time'],'period'=>$t['period'],'default_capacity'=>$t['default_capacity'],'template_status'=>$t['status'],'display_order'=>$t['display_order'],
+                'capacity'=>$o['capacity']??$t['default_capacity'],'slot_status'=>$o['status']??'open','reason'=>$o['reason']??'','reserved_count'=>$o['reserved_count']??0];
         }
-        if ($isPast) $reason='passed';
-        $label=date('g:i A',strtotime((string)$row['slot_time']));
-        if($reason==='passed')$label.=' — Time passed';
-        elseif($reason==='not_enough_time')$label.=' — Not enough service time';
-        elseif($reason==='closed')$label.=' — Closed during service';
-        elseif($reason==='full')$label.=' — Fully booked during service';
-        else $label.=' — '.$remaining.' slot'.($remaining===1?'':'s').' left';
-        $out[]=[
-            'value'=>substr((string)$row['slot_time'],0,5),
-            'label'=>$label,'period'=>(string)$row['period'],
-            'capacity'=>(int)$row['capacity'],'reserved'=>(int)$row['reserved_count'],
-            'remaining'=>$remaining,'status'=>$reason?:'available',
-            'reason'=>$reason,'available'=>$reason==='',
-            'reserved_hours'=>count($coverage),
-            'end_time'=>date('g:i A',strtotime($date.' '.$row['slot_time'].' +'.max(1,$durationMinutes).' minutes')),
-        ];
+        $result[$d]=slotAvailabilityForDate($d,$rows,$activeTimes,$interval,$durationMinutes,$now);
     }
-    return $out;
+    return $result;
 }
 
 function ensureInventoryRowForUpdate(mysqli|PgMysqliConnection $conn,string $date,string $time): array

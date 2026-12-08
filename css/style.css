@@ -2729,3 +2729,44 @@ html:has(body.auth-body)::-webkit-scrollbar-track {
 #addServiceDialog::backdrop,#approveBooking::backdrop,#appointmentDetails::backdrop{background:rgb(35 22 27 / .6)}
 #wizardProgress{font-weight:700}#bookingForm>section[hidden]{display:none!important}
 #appointmentFields dt{font-weight:700;margin-top:12px}#appointmentFields dd{margin-left:0}
+
+/* ---- Owner dashboard: 30-day wave charts + next 7 days (faculty phase 2) ---- */
+.wave-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:8px}
+.wave-chart{margin:0;padding:14px 14px 6px;border:1px solid var(--line);border-radius:14px;background:var(--surface);position:relative;outline:none}
+.wave-chart:focus-visible{box-shadow:0 0 0 3px var(--rose-soft);border-color:var(--rose)}
+.wave-chart figcaption{display:grid;gap:2px;margin-bottom:6px}
+.wave-chart figcaption span{font-size:.85rem;color:var(--muted);font-weight:600}
+.wave-chart figcaption strong{font-size:1.5rem;color:var(--ink);line-height:1.2}
+.wave-chart figcaption small{color:var(--muted);font-size:.78rem}
+.wave-plot{position:relative;min-height:190px}
+.wave-plot svg{display:block;overflow:visible}
+.wave-tip{position:absolute;pointer-events:none;background:var(--ink);color:#fff;border-radius:8px;padding:6px 9px;font-size:.8rem;display:grid;gap:1px;white-space:nowrap;box-shadow:var(--shadow);z-index:2}
+.wave-tip strong{font-size:.95rem}
+.wave-tip span{opacity:.8}
+.chart-table{margin-top:12px}
+.chart-table summary{cursor:pointer;color:var(--rose-dark);font-weight:600}
+.week-strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+.week-day{display:grid;gap:2px;padding:12px 10px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);text-decoration:none;text-align:center;transition:border-color .15s,box-shadow .15s}
+.week-day:hover,.week-day:focus-visible{border-color:var(--rose);box-shadow:var(--shadow)}
+.week-day.today{background:var(--rose-soft);border-color:var(--rose)}
+.week-day span{font-weight:700}
+.week-day small,.week-day em{color:var(--muted);font-size:.75rem;font-style:normal}
+.week-day strong{font-size:1.6rem;line-height:1.1;margin-top:4px}
+.week-day b{font-size:.72rem;color:var(--amber);font-weight:600}
+@media (max-width:760px){.week-strip{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:420px){.week-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.wave-tip[hidden]{display:none}
+section[aria-labelledby="trendHeading"],section[aria-labelledby="weekHeading"]{margin-bottom:18px}
+
+/* ---- Availability: find open times across dates (faculty phase 2) ---- */
+.find-open-form{flex-wrap:wrap;align-items:flex-end}
+.open-days{display:grid;gap:10px;margin-top:10px}
+.open-day{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:start;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.open-day.none{background:var(--surface-soft);color:var(--muted)}
+.open-day-date{display:grid;color:var(--ink);text-decoration:none}
+.open-day-date small{color:var(--muted)}
+.open-times{display:flex;flex-wrap:wrap;gap:8px}
+.open-time{display:inline-flex;gap:6px;align-items:baseline;padding:6px 10px;border-radius:999px;border:1px solid var(--rose);background:var(--rose-soft);color:var(--rose-dark);font-weight:600;text-decoration:none;font-size:.88rem}
+.open-time span{font-weight:500;color:var(--muted);font-size:.78rem}
+.open-time:hover,.open-time:focus-visible{background:var(--rose);color:#fff}.open-time:hover span,.open-time:focus-visible span{color:#fff}
+@media (max-width:560px){.open-day{grid-template-columns:1fr}}
