@@ -68,3 +68,44 @@ function lateBookingAutoStatus(array $booking, int $graceMinutes, int $now, bool
     if ($now < $lateFrom || $now > $lateFrom + $windowHours * 3600) return null;
     return $status === 'Approved' ? 'No-show' : 'Cancelled';
 }
+
+/**
+ * Start-time availability for one date (pure; shared by the booking page and the staff
+ * open-time search). $rows are effective slot rows for that date (template + daily override),
+ * $activeTimes the active template times, $interval the grid step in minutes.
+ */
+function slotAvailabilityForDate(string $date, array $rows, array $activeTimes, int $interval, int $durationMinutes, int $now): array
+{
+    $out=[];$lookup=[];
+    foreach ($rows as $r) $lookup[substr((string)$r['slot_time'],0,5)]=$r;
+    foreach($rows as $row){
+        $coverage=coveredTimesForDuration($activeTimes,(string)$row['slot_time'],$durationMinutes,$interval);
+        $isPast=$date===date('Y-m-d') && strtotime($date.' '.$row['slot_time'])<=$now;
+        $remaining=50;$reason='';
+        if (!$coverage) {$reason='not_enough_time';$remaining=0;}
+        foreach ($coverage as $part){
+            $covered=$lookup[substr($part,0,5)]??null;
+            if (!$covered || $covered['slot_status']==='closed') {$reason='closed';$remaining=0;break;}
+            $left=max(0,(int)$covered['capacity']-(int)$covered['reserved_count']);
+            $remaining=min($remaining,$left);
+            if ($left===0) $reason='full';
+        }
+        if ($isPast) $reason='passed';
+        $label=date('g:i A',strtotime((string)$row['slot_time']));
+        if($reason==='passed')$label.=' — Time passed';
+        elseif($reason==='not_enough_time')$label.=' — Not enough service time';
+        elseif($reason==='closed')$label.=' — Closed during service';
+        elseif($reason==='full')$label.=' — Fully booked during service';
+        else $label.=' — '.$remaining.' slot'.($remaining===1?'':'s').' left';
+        $out[]=[
+            'value'=>substr((string)$row['slot_time'],0,5),
+            'label'=>$label,'period'=>(string)$row['period'],
+            'capacity'=>(int)$row['capacity'],'reserved'=>(int)$row['reserved_count'],
+            'remaining'=>$remaining,'status'=>$reason?:'available',
+            'reason'=>$reason,'available'=>$reason==='',
+            'reserved_hours'=>count($coverage),
+            'end_time'=>date('g:i A',strtotime($date.' '.$row['slot_time'].' +'.max(1,$durationMinutes).' minutes')),
+        ];
+    }
+    return $out;
+}

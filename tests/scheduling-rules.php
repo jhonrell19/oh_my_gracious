@@ -37,4 +37,16 @@ expectSame(lateBookingAutoStatus($late,0,$lateStart+600*60,false),null,'policy d
 expectSame(lateBookingAutoStatus(array_merge($late,['status'=>'Pending','payment_status'=>'Paid']),50,$lateStart+60*60,false),null,'paid but never approved left for staff');
 expectSame(lateBookingAutoStatus($late,50,$lateStart+50*60+24*3600,false),'No-show','still closed at the end of the 24h window');
 expectSame(lateBookingAutoStatus($late,50,$lateStart+50*60+24*3600+1,false),null,'older than 24h window left for staff');
-echo 'PASS: 28 scheduling / cancellation rules'.PHP_EOL;
+$tpl=['09:00:00','10:00:00','11:00:00','13:00:00','14:00:00'];
+$mkRows=function(array $over)use($tpl){$r=[];foreach($tpl as $t){$o=$over[substr($t,0,5)]??[];$r[]=['slot_time'=>$t,'period'=>(int)$t<12?'AM':'PM','capacity'=>$o['c']??5,'slot_status'=>$o['s']??'open','reserved_count'=>$o['r']??0];}return $r;};
+$future=date('Y-m-d',strtotime('+2 days'));
+$av=array_column(slotAvailabilityForDate($future,$mkRows(['10:00'=>['r'=>5],'13:00'=>['s'=>'closed'],'14:00'=>['c'=>3,'r'=>1]]),$tpl,60,60,time()),null,'value');
+expectSame([$av['09:00']['available'],$av['09:00']['remaining']],[true,5],'open slot available with 5 left');
+expectSame($av['10:00']['reason'],'full','full slot');
+expectSame($av['13:00']['reason'],'closed','closed slot');
+expectSame($av['14:00']['remaining'],2,'override capacity minus reserved');
+$long=array_column(slotAvailabilityForDate($future,$mkRows([]),$tpl,60,120,time()),null,'value');
+expectSame($long['11:00']['reason'],'not_enough_time','2h service cannot span the lunch gap');
+$today=array_column(slotAvailabilityForDate(date('Y-m-d'),$mkRows([]),$tpl,60,60,strtotime(date('Y-m-d').' 10:30')),null,'value');
+expectSame([$today['10:00']['reason'],$today['11:00']['available']],['passed',true],'passed times excluded on today');
+echo 'PASS: 34 scheduling / cancellation rules'.PHP_EOL;

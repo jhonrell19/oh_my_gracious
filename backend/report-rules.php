@@ -48,3 +48,39 @@ function reportCountsByPeriod(array $counts, array $dailyCollections, string $gr
     ksort($rows);
     return $rows;
 }
+
+/**
+ * Collections per payment date from reportPaymentRows() rows: the initial payment on paid_at,
+ * a later in-salon balance on balance_paid_at. Only events inside [$from, $to) count.
+ * Returns [Y-m-d => amount] for every day in the range (missing days = 0), sorted.
+ */
+function dailyCollectionsFromPayments(array $payments, string $from, string $to): array
+{
+    $daily = [];
+    for ($day = $from; $day < $to; $day = date('Y-m-d', strtotime($day . ' +1 day'))) $daily[$day] = 0.0;
+    foreach ($payments as $p) {
+        $paidAt = (string)($p['paid_at'] ?? '');
+        if ($paidAt !== '' && $paidAt >= $from && $paidAt < $to) {
+            $d = substr($paidAt, 0, 10);
+            if (isset($daily[$d])) $daily[$d] += (float)$p['amount'];
+        }
+        $balanceAt = $p['balance_paid_at'] ?? null;
+        if ($balanceAt !== null && $balanceAt >= $from && $balanceAt < $to) {
+            $d = substr((string)$balanceAt, 0, 10);
+            if (isset($daily[$d])) $daily[$d] += (int)$p['balance_paid_cents'] / 100;
+        }
+    }
+    return $daily;
+}
+
+/** Zero-filled [Y-m-d => int] series from rows of (day, n) for every day in [$from, $to). */
+function dailyCountSeries(array $rows, string $from, string $to, string $dayKey = 'day', string $valueKey = 'n'): array
+{
+    $series = [];
+    for ($day = $from; $day < $to; $day = date('Y-m-d', strtotime($day . ' +1 day'))) $series[$day] = 0;
+    foreach ($rows as $r) {
+        $d = substr((string)$r[$dayKey], 0, 10);
+        if (isset($series[$d])) $series[$d] += (int)$r[$valueKey];
+    }
+    return $series;
+}
