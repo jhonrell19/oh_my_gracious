@@ -18,7 +18,7 @@ if ($_SESSION["role"] !== "user") {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Real AR Nail Try-On</title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=menu1">
 </head>
 <body>
 
@@ -29,7 +29,7 @@ if ($_SESSION["role"] !== "user") {
     <a href="booking.php">Book</a>
     <a href="booking-history.php">History</a>
     <a href="ar-camera.php">AR Camera</a>
-    <a href="logout.php" class="logout-btn">Logout</a>
+    <a href="logout.php" class="logout-btn">Sign out</a>
   </nav>
 </header>
 

@@ -7,7 +7,7 @@ $q=trim((string)($_GET['q']??''));if($q!==''){$like='%'.mb_strtolower($q).'%';$s
 <html lang="en">
     <head><meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Customers | Oh My Gracious</title><link rel="stylesheet" href="css/style.css">
+    <title>Customers | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=menu1">
 </head><body><?php if(isSuperAdmin()): require __DIR__.'/includes/owner-nav.php'; else: ?><header class="navbar">
     <div class="logo">
         <img src="assets/oh-my-gracious-logo.png" class="salon-logo-image" alt="" loading="eager">
@@ -16,12 +16,12 @@ $q=trim((string)($_GET['q']??''));if($q!==''){$like='%'.mb_strtolower($q).'%';$s
             <a href="admin-bookings.php">Appointments</a>
             <a class="active" href="customers.php">Customers</a>
             <a href="staff-security.php">Security</a>
-            <a href="logout.php" class="logout-btn">Logout</a>
+            <a href="logout.php" class="logout-btn">Sign out</a>
         </nav></header><?php endif; ?><main class="page-wrap">
             <div class="page-heading">
                 <div>
-                    <p class="eyebrow">CUSTOMER ACCOUNTS</p>
-                    <h1>Customer List</h1>
+                    
+                    <h1>Customers</h1>
                     <p>Authorized salon staff can update service-related preferences and contact information.</p></div>
                 </div><?php if(isset($_GET['saved'])):?>
                     <div class="alert success">Customer information updated.</div>

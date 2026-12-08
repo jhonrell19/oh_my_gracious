@@ -87,7 +87,7 @@ $techs = $conn->query(
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Technicians | Oh My Gracious</title>
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=menu1">
 </head>
 <body>
 
@@ -96,7 +96,7 @@ $techs = $conn->query(
 <main class="page-wrap"><div class="button-row"><a class="btn secondary" href="technician-schedules.php">Working schedules</a><a class="btn secondary" href="#fixed-booking-times">Fixed booking times</a><a class="btn secondary" href="faculty-settings.php">Booking policies</a><a class="btn secondary" href="system-settings.php#booking-settings">Booking settings</a></div>
     <div class="page-heading">
         <div>
-            <p class="eyebrow">STAFF PREFERENCES</p>
+            
             <h1>Technicians</h1>
             <p>
                 Manage technicians, their working schedules and the salon's fixed booking times.

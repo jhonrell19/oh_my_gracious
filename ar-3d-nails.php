@@ -34,7 +34,7 @@ $cssVersion = @filemtime(__DIR__ . '/css/ar-tryon.css') ?: 1;
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="csrf-token" content="<?= h(csrfToken()) ?>">
   <title>AI AR Nail Try-On | Oh My Gracious</title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=menu1">
   <link rel="stylesheet" href="css/ar-tryon.css?v=<?= (int)$cssVersion ?>">
 </head>
 <body>
@@ -47,7 +47,7 @@ $cssVersion = @filemtime(__DIR__ . '/css/ar-tryon.css') ?: 1;
     <a class="active" href="ar-3d-nails.php">AR Try-On</a>
     <a href="saved-designs.php">Saved Designs</a>
     <a href="account.php">My Account</a>
-    <a href="logout.php" class="logout-btn">Logout</a>
+    <a href="logout.php" class="logout-btn">Sign out</a>
   </nav>
 </header>
 

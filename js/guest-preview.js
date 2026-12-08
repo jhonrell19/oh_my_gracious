@@ -18,5 +18,11 @@
     })().catch(()=>{opening=null;document.getElementById('aiStatus').textContent='Preview could not load. Check your connection, then click the try-on link again.';});
   }
   document.getElementById('openTrial').addEventListener('click',open);
+  document.querySelectorAll('.js-open-trial').forEach(a=>a.addEventListener('click',open));
+  // Shade tips in the hero open the try-on with that polish already chosen.
+  document.querySelectorAll('[data-hero-shade]').forEach(a=>a.addEventListener('click',()=>{
+    const color=a.dataset.heroShade;open();
+    (opening||Promise.resolve()).then(()=>{const b=[...document.querySelectorAll('.trial-swatch')].find(x=>x.dataset.color===color);if(b)b.click();});
+  }));
   if(location.hash==='#try-on')open();
 })();

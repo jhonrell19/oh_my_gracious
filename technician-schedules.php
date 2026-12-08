@@ -28,7 +28,7 @@ $techs=facultyQuery($conn,"SELECT id,full_name FROM technicians WHERE status='ac
 $date=(string)($_GET['date']??date('Y-m-d'));if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$date)||date('Y-m-d',strtotime($date))!==$date)$date=date('Y-m-d');
 $rows=$ready?facultyQuery($conn,'SELECT w.*,t.full_name FROM technician_work_windows w JOIN technicians t ON t.id=w.technician_id WHERE work_date=? ORDER BY t.full_name,w.start_time',[$date]):[];
 ?>
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Working schedules</title><link rel="stylesheet" href="css/style.css"></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Working schedules</title><link rel="stylesheet" href="css/style.css?v=menu1"></head><body>
 <?php if(isSuperAdmin()):require __DIR__.'/includes/owner-nav.php';else: ?><header class="navbar"><a href="admin-dashboard.php">Front Desk</a><a href="admin-bookings.php">Appointments</a></header><?php endif; ?>
 <main class="page-wrap"><h1>Technician working schedules</h1><p>Enter working periods for a date. Use two periods for a lunch break. No periods means a day off. Salon operating hours still apply.</p>
 <?php if(!$ready):?><p class="alert warning">Schedule setup is waiting for the database migration.</p><?php endif;?>

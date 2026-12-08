@@ -24,11 +24,29 @@ $needsProfile = empty($profile['phone_number']);
 
 $serviceRows = $conn->query(
     "SELECT id,service_name,category,description,price,price_max,pricing_type,
-            duration_minutes,booking_availability,unavailable_reason
+            duration_minutes,booking_availability,unavailable_reason,display_order
      FROM services
      WHERE status='active'
      ORDER BY category,display_order,service_name"
 )->fetch_all(MYSQLI_ASSOC);
+// List categories in the owner's menu order (the first service's position), not alphabetically.
+$categoryRank = [];
+foreach ($serviceRows as $i => $serviceRow) {
+    $key = trim((string)$serviceRow['category']) ?: 'General';
+    $categoryRank[$key] = min($categoryRank[$key] ?? PHP_INT_MAX, (int)($serviceRow['display_order'] ?? $i));
+}
+usort($serviceRows, static function (array $a, array $b) use ($categoryRank): int {
+    $ca = trim((string)$a['category']) ?: 'General'; $cb = trim((string)$b['category']) ?: 'General';
+    return [$categoryRank[$ca], $ca, (int)($a['display_order'] ?? 0), $a['service_name']] <=> [$categoryRank[$cb], $cb, (int)($b['display_order'] ?? 0), $b['service_name']];
+});
+/** A description worth showing: skip ones that only repeat the service name or its per-nail price. */
+function menuDescription(array $s): string {
+    $d = trim((string)($s['description'] ?? ''));
+    $norm = static fn(string $t): string => trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower($t)) ?? '');
+    if ($d === '' || str_starts_with($norm($d), $norm((string)$s['service_name']))) return '';
+    if (in_array($norm($d), ['nail art add on priced per nail', 'nail care service from the salon menu', 'price range shown in the salon menu', 'price range shown on the salon affordable price list'], true)) return '';
+    return $d;
+}
 
 $categories = [];
 foreach ($serviceRows as $serviceRow) {
@@ -75,32 +93,16 @@ function servicePriceText(array $service): string
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Book Appointment | Oh My Gracious</title>
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=menu1">
 </head>
 <body>
-<header class="navbar">
-    <div class="logo"><img src="assets/oh-my-gracious-logo.png" class="salon-logo-image" alt="" loading="eager"><span class="salon-brand-title">Oh My Gracious</span></div>
-    <nav>
-        <a href="user-dashboard.php">Dashboard</a>
-        <a class="active" href="booking.php">Book</a>
-        <a href="booking-history.php">History</a>
-        <a href="saved-designs.php">Saved Designs</a>
-        <a href="account.php">My Account</a>
-        <a href="logout.php" class="logout-btn">Logout</a>
-    </nav>
-</header>
+<?php require __DIR__.'/includes/customer-nav.php'; ?>
 
 <main class="page-wrap narrow">
-    <div style="margin-bottom: 20px;">
-    <button type="button" class="btn secondary" onclick="goBack()">
-        ← Back
-    </button>
-</div>
     <div class="page-heading">
         <div>
-            <p class="eyebrow">APPOINTMENTS</p>
-            <h1>Book your salon visit</h1>
-            <p>Select one or more available services, then choose a fixed booking time with remaining salon capacity.</p>
+            <h1>Book a visit</h1>
+            <p>Pick your services, then a time. The salon confirms your booking.</p>
         </div>
     </div>
 
@@ -122,13 +124,13 @@ function servicePriceText(array $service): string
                 <div class="section-heading">
                     <div>
                         <h2>1. Choose services</h2>
-                        <p>Prices below are managed by the salon owner. Per-nail services let you choose 1–10 nails.</p>
+                        <p>Choose one or more. For per-nail services, set how many nails (1–10).</p>
                     </div>
                 </div>
 
                 <div class="service-filter-bar">
-                    <input id="serviceSearch" type="search" placeholder="Search services…" autocomplete="off">
-                    <select id="categoryFilter">
+                    <input id="serviceSearch" type="search" placeholder="Search services" aria-label="Search services" autocomplete="off">
+                    <select id="categoryFilter" aria-label="Category">
                         <option value="">All categories</option>
                         <?php foreach ($categories as $category): ?>
                             <option value="<?=h($category)?>"><?=h($category)?></option>
@@ -147,9 +149,9 @@ function servicePriceText(array $service): string
                         ?>
 
                         <?php if ($lastCategory !== $category): $lastCategory = $category; ?>
-                            <div class="service-category-label" data-category-label="<?=h($category)?>">
-                                <?=h($category)?>
-                            </div>
+                            <h3 class="service-category-label" data-category-label="<?=h($category)?>">
+                                <span class="tip" aria-hidden="true"></span><?=h($category)?>
+                            </h3>
                         <?php endif; ?>
 
                         <div class="service-option <?=$available ? '' : 'unavailable'?>"
@@ -167,24 +169,25 @@ function servicePriceText(array $service): string
                                     data-pricing-type="<?=h($pricingType)?>"
                                     <?=$available ? '' : 'disabled'?>
                                 >
-                                <span>
+                                <span class="service-text">
                                     <strong><?=h($s['service_name'])?></strong>
-                                    <small><?=h((string)$s['description'])?></small>
-                                    <b><?=h(servicePriceText($s))?><?= (int)$s['duration_minutes'] > 0 ? ' · ~' . (int)$s['duration_minutes'] . ' min' : ''?></b>
+                                    <?php if (($menuDesc = menuDescription($s)) !== ''): ?><small><?=h($menuDesc)?></small><?php endif; ?>
+                                    <?php if ((int)$s['duration_minutes'] > 0): ?><small>About <?= (int)$s['duration_minutes']?> min</small><?php endif; ?>
 
                                     <?php if ($pricingType === 'range'): ?>
                                         <small class="range-price-note">Final price is confirmed by the salon based on the service required.</small>
                                     <?php endif; ?>
 
                                     <?php if (!$available): ?>
-                                        <em>Unavailable<?= $s['unavailable_reason'] ? ' — ' . h($s['unavailable_reason']) : ''?></em>
+                                        <em>Unavailable<?= $s['unavailable_reason'] ? ': ' . h($s['unavailable_reason']) : ''?></em>
                                     <?php endif; ?>
                                 </span>
+                                <b class="service-price"><?=h(servicePriceText($s))?></b>
                             </label>
 
                             <?php if ($pricingType === 'per_nail' && $available): ?>
                                 <div class="service-quantity">
-                                    <label for="qty-<?= (int)$s['id']?>">Number of nails</label>
+                                    <label for="qty-<?= (int)$s['id']?>">Nails</label>
                                     <input
                                         id="qty-<?= (int)$s['id']?>"
                                         class="service-qty"
@@ -207,13 +210,13 @@ function servicePriceText(array $service): string
                 </div>
 
                 <div class="booking-summary">
-                    <div>
+                    <div hidden>
                         <span>Estimated service time</span>
                         <strong id="durationText">0 min</strong>
                         <small>Consecutive hourly salon slots are reserved for the estimated duration. Actual service time may vary.</small>
                     </div>
                     <div>
-                        <span id="totalLabel">Estimated total</span>
+                        <span id="totalLabel">No services chosen yet</span>
                         <strong id="totalText">₱0.00</strong>
                         <small id="rangeNotice" class="hidden">Range-priced services use the minimum shown price until the salon confirms the final amount.</small>
                     </div>
@@ -225,14 +228,14 @@ function servicePriceText(array $service): string
                 <h2>2. Date and booking time</h2>
                 <div class="form-grid two">
                     <div class="field">
-                        <label>Date</label>
+                        <label for="bookingDate">Date</label>
                         <input id="bookingDate" name="booking_date" type="date"
                                min="<?=date('Y-m-d')?>"
                                max="<?=date('Y-m-d', strtotime('+' . $days . ' days'))?>"
                                value="<?=h($selectedDate)?>" required>
                     </div>
                     <div class="field">
-                        <label>Available Time</label>
+                        <label for="bookingTime">Time</label>
                         <select id="bookingTime" name="booking_time" required>
                             <option value="">Select services and date first</option>
                         </select>
@@ -245,7 +248,7 @@ function servicePriceText(array $service): string
                 <h2>3. Design preference</h2>
                 <div class="form-grid two">
                     <div class="field">
-                        <label>Saved AR Design</label>
+                        <label>Saved design</label>
                         <select name="selected_design_id">
                             <option value="">No saved design</option>
                             <?php while ($d = $designs->fetch_assoc()): ?>
@@ -267,13 +270,11 @@ function servicePriceText(array $service): string
                 <input type="hidden" name="payment_method" value="Cash">
                 <div class="payment-option static-payment">
                     <span>
-                        <strong>Pay at Salon</strong>
+                        <strong>Pay at the salon or online</strong>
                         <small>Submit your appointment first. To confirm it faster, pay a fixed-price booking online right away from Booking History; staff verify the payment and confirm your booking. Or pay at the salon. Services with estimated prices are paid at the salon after the final price is confirmed.</small>
                     </span>
                 </div>
-            </section>
-
-            <div class="alert warning checkout-policy">
+            <div class="alert info checkout-policy">
     <strong>Cancellation and payment policy:</strong>
     Customers may cancel until <?= (int)$cancelCutoff ?>
     minutes before their appointment.
@@ -281,7 +282,9 @@ function servicePriceText(array $service): string
 </div>
 
 <?php if($depositEnabled):?><p class="alert info">Online deposit: up to ₱<?=number_format($depositAmount/100,2)?>, deducted from your service total. For a lower-priced booking, pay the full total. Any remaining balance is collected at the salon. Estimated services are paid at the salon.</p><?php endif;?>
-<p id="wizardProgress" role="status"></p><div class="button-row"><button type="button" class="btn secondary" id="wizardBack" hidden>Previous step</button><button type="button" class="btn primary" id="wizardNext" hidden>Continue</button><button class="btn primary full" type="submit">Review Booking</button></div>
+            </section>
+
+<p id="wizardError" class="alert error" role="alert" hidden></p><div class="wizard-bar"><p id="wizardProgress" role="status"></p><div class="button-row"><button type="button" class="btn secondary" id="wizardBack" hidden>Back</button><button type="button" class="btn primary" id="wizardNext" hidden>Continue</button><button class="btn primary" type="submit">Review booking</button></div></div>
 </form>
     <?php endif; ?>
 </main>
@@ -326,10 +329,10 @@ function servicePriceText(array $service): string
 
     <div class="review-actions">
         <button type="button" class="btn secondary" id="editBooking">
-            Go Back & Edit
+            Edit booking
         </button>
         <button type="button" class="btn primary" id="confirmBooking">
-            Confirm Booking
+            Confirm booking
         </button>
     </div>
 </dialog>
@@ -461,9 +464,11 @@ function updateSummary() {
     });
 
     totalEl.textContent = (hasRange ? 'From ' : '') + '₱' + total.toFixed(2);
-    totalLabel.textContent = hasRange ? 'Estimated starting total' : 'Estimated total';
+    const picked = checks.filter(c => c.checked && !c.disabled).length;
+    totalLabel.textContent = picked === 0 ? 'No services chosen yet' : (hasRange ? 'Estimated starting total' : 'Estimated total') + ' for ' + picked + (picked === 1 ? ' service' : ' services');
     rangeNotice.classList.toggle('hidden', !hasRange);
     durationEl.textContent = duration > 0 ? '~' + duration + ' min' : 'Varies';
+    durationEl.closest('div').hidden = duration === 0; // nothing useful to say until services carry durations
     loadTimes();
 }
 
@@ -688,7 +693,7 @@ filterServices();
 updateSummary();
 </script>
 <?php endif; ?>
-<script src="js/site-ui.js?v=2" defer></script><script src="js/booking-wizard.js" defer></script></body><script>
+<script src="js/site-ui.js?v=2" defer></script><script src="js/booking-wizard.js?v=2" defer></script></body><script>
 function goBack() {
     if (window.history.length > 1) {
         window.history.back();
