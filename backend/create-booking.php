@@ -21,6 +21,7 @@ $serviceIds = $_POST['service_ids'] ?? [];
 $quantityRaw = $_POST['service_quantities'] ?? [];
 $notes = trim((string)($_POST['notes'] ?? ''));
 $designIdRaw = trim((string)($_POST['selected_design_id'] ?? ''));
+$inspirationRaw = trim((string)($_POST['inspiration_photo_id'] ?? ''));
 
 if (!is_array($serviceIds) || !$serviceIds || $date === '' || $time === '') {
     redirectTo('booking.php?error=' . urlencode('Complete all booking fields.'));
@@ -35,7 +36,7 @@ if (!validBookingDate($conn, $date)) {
 }
 
 $stmt = $conn->prepare(
-    'SELECT full_name,email,phone_number
+    'SELECT full_name,email,phone_number,allergy_notes
      FROM users
      WHERE id=? AND role="user" AND account_status="active"'
 );
@@ -53,6 +54,10 @@ if (empty($profile['phone_number'])) {
         'account.php?complete=1&error=' .
         urlencode('Add a contact number before booking.')
     );
+}
+// The salon must know about allergies before any service ("N/A" when none).
+if (trim((string)($profile['allergy_notes'] ?? '')) === '') {
+    redirectTo('account.php?complete=1&error=' . urlencode('Tell the salon about any allergies before booking. Enter N/A if you have none.'));
 }
 
 $designId = null;
@@ -141,6 +146,16 @@ try {
     );
     $bookingStmt->execute();
     $bookingId = (int)$conn->insert_id;
+    // Gallery photo chosen as inspiration (published photos only).
+    if ($inspirationRaw !== '' && ctype_digit($inspirationRaw)) {
+        require_once __DIR__ . '/gallery-helper.php';
+        if (galleryReady($conn)) {
+            $inspirationId = (int)$inspirationRaw;
+            $insp = $conn->prepare('UPDATE bookings SET inspiration_photo_id=(SELECT id FROM gallery_photos WHERE id=? AND is_published=true) WHERE id=?');
+            $insp->bind_param('ii', $inspirationId, $bookingId);
+            $insp->execute();
+        }
+    }
     $bookingStmt->close();
 
     foreach ($services as $service) {

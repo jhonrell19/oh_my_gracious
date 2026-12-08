@@ -42,6 +42,7 @@ async function registerUser(){
   if(!/^09\d{9}$/.test(phone))return showMessage('Enter an 11-digit mobile number starting with 09.');
   if(!strongPassword(pw))return showMessage('Password does not meet the security rules.');
   if(pw!==cp)return showMessage('Passwords do not match.');
+  if(!$('registerAllergies').value.trim()){$('registerAllergies').focus();return showMessage('Tell us about any allergies. Enter N/A if you have none.');}
   if(!$('registerConsent').checked)return showMessage('Please confirm the privacy/account terms.');
   const fd=withCsrf(new FormData());
   [['first_name',first],['last_name',last],['email',email],['phone_number',phone],['password',pw],['confirm_password',cp],['date_of_birth',$('registerDob').value],['nail_preferences',$('registerNailPreferences').value.trim()],['allergy_notes',$('registerAllergies').value.trim()]].forEach(([k,v])=>fd.append(k,v));

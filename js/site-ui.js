@@ -89,3 +89,13 @@
     installMenus();
   }
 })();
+
+/* Notifications on every signed-in page (pages with a Sign out link), not just dashboards. */
+(() => {
+  const start = () => {
+    if (window.__omgNotifications || document.querySelector('script[src*="booking-notifications.js"]')) return;
+    if (!document.querySelector('header.navbar a[href$="logout.php"]')) return;
+    const s = document.createElement('script'); s.src = 'js/booking-notifications.js?v=2'; s.defer = true; document.body.append(s);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
+})();

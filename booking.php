@@ -15,12 +15,12 @@ $technicians=$useTechnicians?facultyQuery($conn,"SELECT id,full_name FROM techni
 $depositEnabled=facultyReady($conn)&&getSetting($conn,'deposit_enabled','0')==='1';
 $depositAmount=max(0,(int)getSetting($conn,'deposit_amount_centavos','50000'));
 $uid = (int)$_SESSION['user_id'];
-$profileStmt = $conn->prepare('SELECT phone_number FROM users WHERE id=?');
+$profileStmt = $conn->prepare('SELECT phone_number,allergy_notes FROM users WHERE id=?');
 $profileStmt->bind_param('i', $uid);
 $profileStmt->execute();
 $profile = $profileStmt->get_result()->fetch_assoc();
 $profileStmt->close();
-$needsProfile = empty($profile['phone_number']);
+$needsProfile = empty($profile['phone_number']) || trim((string)($profile['allergy_notes'] ?? '')) === '';
 
 $serviceRows = $conn->query(
     "SELECT id,service_name,category,description,price,price_max,pricing_type,
@@ -55,19 +55,12 @@ foreach ($serviceRows as $serviceRow) {
 }
 $categories = array_keys($categories);
 
-$designStmt = $conn->prepare(
-    'SELECT id,design_name,nail_color,nail_shape,nail_finish
-     FROM saved_designs
-     WHERE user_id=?
-     ORDER BY created_at DESC'
-);
-$designStmt->bind_param('i', $uid);
-$designStmt->execute();
-$designs = $designStmt->get_result();
+require_once __DIR__ . '/backend/gallery-helper.php';
+$inspirations = galleryPublished($conn, 60);
 
 $days = (int)getSetting($conn, 'booking_days_ahead', '90');
 $cancelCutoff = (int)getSetting($conn, 'customer_cancel_cutoff_minutes', '15');
-$prefDesign = (int)($_GET['design_id'] ?? 0);
+$prefInspiration = (int)($_GET['inspiration'] ?? 0);
 $selectedDate = (string)($_GET['date'] ?? date('Y-m-d'));
 
 function servicePriceText(array $service): string
@@ -93,7 +86,7 @@ function servicePriceText(array $service): string
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Book Appointment | Oh My Gracious</title>
-    <link rel="stylesheet" href="css/style.css?v=menu1">
+    <link rel="stylesheet" href="css/style.css?v=menu2">
 </head>
 <body>
 <?php require __DIR__.'/includes/customer-nav.php'; ?>
@@ -112,9 +105,9 @@ function servicePriceText(array $service): string
 
     <?php if ($needsProfile): ?>
         <div class="alert warning">
-            <strong>Complete your contact profile first.</strong>
-            Google-created accounts must add a contact number before booking.
-            <a href="account.php?complete=1">Open My Account</a>.
+            <strong>One more step before booking.</strong>
+            Add your mobile number and any allergies (enter N/A if none) so the salon can prepare safely.
+            <a href="account.php?complete=1">Complete my account</a>
         </div>
     <?php else: ?>
         <form id="bookingForm" action="backend/create-booking.php" method="POST" class="panel stack-lg">
@@ -246,22 +239,18 @@ function servicePriceText(array $service): string
 
             <section>
                 <h2>3. Design preference</h2>
-                <div class="form-grid two">
-                    <div class="field">
-                        <label>Saved design</label>
-                        <select name="selected_design_id">
-                            <option value="">No saved design</option>
-                            <?php while ($d = $designs->fetch_assoc()): ?>
-                                <option value="<?= (int)$d['id']?>" <?=$prefDesign === (int)$d['id'] ? 'selected' : ''?>>
-                                    <?=h($d['design_name'] . ' — ' . $d['nail_shape'] . ' ' . $d['nail_finish'])?>
-                                </option>
-                            <?php endwhile; ?>
-                        </select>
-                    </div>
-                    <div class="field">
-                        <label>Notes</label>
-                        <textarea name="notes" rows="3" placeholder="Length, colors, special requests, etc."></textarea>
-                    </div>
+                <p class="field-help">Optional. Pick a photo of our work to show your technician, and add any details.</p>
+                <?php if ($inspirations): ?>
+                <fieldset class="inspiration-picker"><legend class="visually-hidden">Inspiration photo</legend>
+                    <label class="inspiration-none"><input type="radio" name="inspiration_photo_id" value="" <?=$prefInspiration === 0 ? 'checked' : ''?>><span>No photo</span></label>
+                    <?php foreach ($inspirations as $ip): $ipid = (int)$ip['id']; ?>
+                    <label class="inspiration-option"><input type="radio" name="inspiration_photo_id" value="<?=$ipid?>" data-title="<?=h($ip['title'])?>" <?=$prefInspiration === $ipid ? 'checked' : ''?>><img src="backend/gallery-image.php?id=<?=$ipid?>&amp;thumb=1" alt="" loading="lazy"><span><?=h($ip['title'])?></span></label>
+                    <?php endforeach; ?>
+                </fieldset>
+                <?php endif; ?>
+                <div class="field">
+                    <label for="bookingNotes">Notes for your technician</label>
+                    <textarea id="bookingNotes" name="notes" rows="3" placeholder="Length, shape, colours or anything to change from the photo"></textarea>
                 </div>
             </section>
 
@@ -305,7 +294,7 @@ function servicePriceText(array $service): string
         <dt>Estimated duration</dt>
         <dd id="reviewDuration"></dd>
 
-        <dt>Saved design</dt>
+        <dt>Inspiration</dt>
         <dd id="reviewDesign"></dd>
 
         <dt>Payment method</dt>
@@ -597,8 +586,8 @@ function fillBookingReview() {
     reviewText('reviewTime', timeEl.selectedOptions[0].textContent);
     reviewText('reviewDuration', durationEl.textContent);
 
-    const design = bookingForm.querySelector('[name="selected_design_id"]');
-    reviewText('reviewDesign', design.selectedOptions[0].textContent.trim());
+    const inspiration = bookingForm.querySelector('[name="inspiration_photo_id"]:checked');
+    reviewText('reviewDesign', inspiration && inspiration.value ? inspiration.dataset.title : 'None');
 
     const notes = bookingForm.querySelector('[name="notes"]').value.trim();
     reviewText('reviewNotes', notes || 'None');
@@ -693,7 +682,7 @@ filterServices();
 updateSummary();
 </script>
 <?php endif; ?>
-<script src="js/site-ui.js?v=2" defer></script><script src="js/booking-wizard.js?v=2" defer></script></body><script>
+<script src="js/site-ui.js?v=3" defer></script><script src="js/booking-wizard.js?v=2" defer></script></body><script>
 function goBack() {
     if (window.history.length > 1) {
         window.history.back();

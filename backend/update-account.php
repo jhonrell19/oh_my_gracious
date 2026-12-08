@@ -38,6 +38,10 @@ $allergies = trim(
 |--------------------------------------------------------------------------
 */
 
+if ($allergies === '') {
+    redirectTo('account.php?error=' . urlencode('Allergies are required. Enter N/A if you have none.'));
+}
+
 if ($full === '' || $phone === null) {
     redirectTo(
         'account.php?error=' .

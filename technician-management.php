@@ -87,7 +87,7 @@ $techs = $conn->query(
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Technicians | Oh My Gracious</title>
-    <link rel="stylesheet" href="css/style.css?v=menu1">
+    <link rel="stylesheet" href="css/style.css?v=menu2">
 </head>
 <body>
 
@@ -279,6 +279,6 @@ $techs = $conn->query(
     <?php require __DIR__.'/includes/fixed-booking-times.php'; ?>
 </main>
 
-<script src="js/site-ui.js?v=2" defer></script>
+<script src="js/site-ui.js?v=3" defer></script>
 </body>
 </html>

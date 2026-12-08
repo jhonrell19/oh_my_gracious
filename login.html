@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Account | Oh My Gracious</title>
-  <link rel="stylesheet" href="css/style.css?v=menu1">
+  <link rel="stylesheet" href="css/style.css?v=menu2">
 </head>
 <body class="auth-body">
 <main class="auth-shell">
@@ -45,20 +45,24 @@
     </div>
 
     <div id="registerForm" class="hidden">
-      <h3 class="form-section-title">Your details</h3>
+      <fieldset class="form-section"><legend>About you</legend>
       <div class="form-grid two">
-        <div class="field"><label for="registerFirstName">First name *</label><input id="registerFirstName" type="text" autocomplete="given-name" maxlength="80" placeholder="Juan" required></div><div class="field"><label for="registerLastName">Last name *</label><input id="registerLastName" type="text" autocomplete="family-name" maxlength="80" placeholder="Dela Cruz" required></div>
-        <div class="field"><label for="registerEmail">Email *</label><input id="registerEmail" type="email" autocomplete="email" placeholder="name@example.com"></div>
-        <div class="field"><label for="registerPhone">Mobile number *</label><input id="registerPhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="09XXXXXXXXX" maxlength="11" minlength="11" pattern="09[0-9]{9}" title="Enter an 11-digit Philippine mobile number starting with 09" required></div>
-        <div class="field"><label for="registerPassword">Password *</label><div class="password-eye-wrap"><input id="registerPassword" type="password" autocomplete="new-password" data-password-rules data-min="8"><button class="password-eye-toggle" type="button" data-toggle-password="registerPassword" aria-controls="registerPassword" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
-        <div class="field"><label for="registerConfirmPassword">Confirm password *</label><div class="password-eye-wrap"><input id="registerConfirmPassword" type="password" autocomplete="new-password" data-password-match="#registerPassword"><button class="password-eye-toggle" type="button" data-toggle-password="registerConfirmPassword" aria-controls="registerConfirmPassword" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
-      </div>
-      <h3 class="form-section-title">Salon preferences <small>(optional)</small></h3>
+        <div class="field"><label for="registerFirstName">First name</label><input id="registerFirstName" type="text" autocomplete="given-name" maxlength="80" required></div>
+        <div class="field"><label for="registerLastName">Last name</label><input id="registerLastName" type="text" autocomplete="family-name" maxlength="80" required></div>
+        <div class="field"><label for="registerEmail">Email</label><input id="registerEmail" type="email" autocomplete="email" required></div>
+        <div class="field"><label for="registerPhone">Mobile number</label><input id="registerPhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="09XXXXXXXXX" maxlength="11" minlength="11" pattern="09[0-9]{9}" title="Enter an 11-digit Philippine mobile number starting with 09" required></div>
+      </div></fieldset>
+      <fieldset class="form-section"><legend>Password</legend>
       <div class="form-grid two">
-        <div class="field span-2"><label for="registerDob">Date of birth</label><input id="registerDob" type="date"></div>
-        <div class="field span-2"><label for="registerNailPreferences">Nail preferences</label><textarea id="registerNailPreferences" rows="3" placeholder="Example: short almond, gel polish, neutral colors"></textarea></div>
-        <div class="field span-2"><label for="registerAllergies">Allergies or sensitivities</label><textarea id="registerAllergies" rows="3" placeholder="Optional service safety notes"></textarea></div>
-      </div>
+        <div class="field"><label for="registerPassword">Password</label><div class="password-eye-wrap"><input id="registerPassword" type="password" autocomplete="new-password" data-password-rules data-min="8"><button class="password-eye-toggle" type="button" data-toggle-password="registerPassword" aria-controls="registerPassword" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+        <div class="field"><label for="registerConfirmPassword">Confirm password</label><div class="password-eye-wrap"><input id="registerConfirmPassword" type="password" autocomplete="new-password" data-password-match="#registerPassword"><button class="password-eye-toggle" type="button" data-toggle-password="registerConfirmPassword" aria-controls="registerConfirmPassword" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+      </div></fieldset>
+      <fieldset class="form-section"><legend>For your appointments</legend>
+      <div class="field"><label for="registerAllergies">Allergies or sensitivities</label><textarea id="registerAllergies" rows="2" required aria-describedby="allergyHelp" placeholder="For example: latex, acetone. Enter N/A if none."></textarea><p class="field-help" id="allergyHelp">Required, so your technician can prepare safely. Enter N/A if you have none.</p></div>
+      <div class="form-grid two">
+        <div class="field"><label for="registerNailPreferences">Nail preferences <span class="optional">optional</span></label><textarea id="registerNailPreferences" rows="2" placeholder="Short almond, gel, neutral colours"></textarea></div>
+        <div class="field"><label for="registerDob">Date of birth <span class="optional">optional</span></label><input id="registerDob" type="date"></div>
+      </div></fieldset>
       <label class="check-row privacy-consent"><input type="checkbox" id="registerConsent"> I confirm that the information is correct and agree to the salon's account and privacy terms.</label>
       <button id="registerButton" class="btn primary full" type="button">Create account</button>
       <p class="auth-switch">Already registered but didn't receive the verification email? <button id="resendRegisterVerification" class="link-button" type="button">Resend verification email</button></p>
@@ -75,5 +79,5 @@
 </main>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="js/auth.js?v=20261208-menu"></script>
-<script src="js/site-ui.js?v=2" defer></script><script src="js/password-strength.js?v=1" defer></script></body>
+<script src="js/site-ui.js?v=3" defer></script><script src="js/password-strength.js?v=1" defer></script></body>
 </html>

@@ -34,7 +34,7 @@ $cssVersion = @filemtime(__DIR__ . '/css/ar-tryon.css') ?: 1;
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="csrf-token" content="<?= h(csrfToken()) ?>">
   <title>AI AR Nail Try-On | Oh My Gracious</title>
-  <link rel="stylesheet" href="css/style.css?v=menu1">
+  <link rel="stylesheet" href="css/style.css?v=menu2">
   <link rel="stylesheet" href="css/ar-tryon.css?v=<?= (int)$cssVersion ?>">
 </head>
 <body>
@@ -45,7 +45,7 @@ $cssVersion = @filemtime(__DIR__ . '/css/ar-tryon.css') ?: 1;
     <a href="booking.php">Book</a>
     <a href="booking-history.php">History</a>
     <a class="active" href="ar-3d-nails.php">AR Try-On</a>
-    <a href="saved-designs.php">Saved Designs</a>
+    <a href="gallery.php">Our work</a>
     <a href="account.php">My Account</a>
     <a href="logout.php" class="logout-btn">Sign out</a>
   </nav>
@@ -217,7 +217,7 @@ $cssVersion = @filemtime(__DIR__ . '/css/ar-tryon.css') ?: 1;
       </details>
 
       <div class="button-row" style="margin-top:16px">
-        <button class="btn primary" id="saveBtn" style="flex:1">Save Design</button>
+        <button class="btn primary" id="saveBtn" style="flex:1" hidden>Save Design</button>
         <button class="btn ghost" id="resetBtn" type="button">Reset</button>
       </div>
       <div id="arMessage" class="alert hidden" role="status"></div>
@@ -238,5 +238,5 @@ $cssVersion = @filemtime(__DIR__ . '/css/ar-tryon.css') ?: 1;
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.all.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
 <script src="js/ar-3d-nails.js?v=<?= (int)$jsVersion ?>"></script>
-<script src="js/site-ui.js?v=2" defer></script></body>
+<script src="js/site-ui.js?v=3" defer></script></body>
 </html>

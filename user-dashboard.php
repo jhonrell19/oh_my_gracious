@@ -8,11 +8,11 @@ $s=$conn->prepare("SELECT COUNT(*) total FROM bookings WHERE user_id=? AND booki
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <title>Customer Dashboard | Oh My Gracious</title>
-        <link rel="stylesheet" href="css/style.css?v=menu1">
+        <link rel="stylesheet" href="css/style.css?v=menu2">
     </head>
     <body>
         <?php require __DIR__.'/includes/customer-nav.php'; ?><main class="page-wrap narrow">
-<div class="page-heading"><div><h1>Good day, <?=h(strtok((string)$_SESSION['full_name'],' '))?></h1><p>Your visits, saved nail designs and account.</p></div></div>
+<div class="page-heading"><div><h1>Good day, <?=h(strtok((string)$_SESSION['full_name'],' '))?></h1><p>Your visits, nail ideas and account.</p></div></div>
 <section class="panel next-visit" aria-labelledby="nextVisitHeading">
 <?php if($next):?>
 <h2 id="nextVisitHeading">Your next visit</h2>
@@ -28,8 +28,8 @@ $s=$conn->prepare("SELECT COUNT(*) total FROM bookings WHERE user_id=? AND booki
 </section>
 <ul class="link-list customer-links">
 <li><a href="ar-3d-nails.php"><strong>Try nail shades</strong><span>See colour, shape and finish on your own hand.</span></a></li>
-<li><a href="saved-designs.php"><strong>Saved designs</strong><span><?=$designs?> saved <?=$designs===1?'design':'designs'?> you can attach to a booking.</span></a></li>
+<li><a href="gallery.php"><strong>Our work</strong><span>Photos of finished sets to inspire your next look.</span></a></li>
 <li><a href="booking-history.php"><strong>Booking history</strong><span>Past and upcoming visits, payments and receipts.</span></a></li>
 <li><a href="account.php"><strong>My account</strong><span>Contact details, preferred technician, allergies and password.</span></a></li>
 </ul>
-</main><script src="js/site-ui.js?v=2" defer></script><script src="js/booking-notifications.js?v=1" defer></script></body></html>
+</main><script src="js/site-ui.js?v=3" defer></script><script src="js/booking-notifications.js?v=2" defer></script></body></html>

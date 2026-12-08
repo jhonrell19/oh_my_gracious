@@ -18,7 +18,7 @@ if ($_SESSION["role"] !== "user") {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Real AR Nail Try-On</title>
-  <link rel="stylesheet" href="css/style.css?v=menu1">
+  <link rel="stylesheet" href="css/style.css?v=menu2">
 </head>
 <body>
 
@@ -97,5 +97,5 @@ if ($_SESSION["role"] !== "user") {
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
 <script src="js/ar-camera.js"></script>
 
-<script src="js/site-ui.js?v=2" defer></script></body>
+<script src="js/site-ui.js?v=3" defer></script></body>
 </html>
