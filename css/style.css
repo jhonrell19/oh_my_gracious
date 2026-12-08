@@ -1,9 +1,10 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap");
     :root {
-        --bg: #f7f1f2;
+        --bg: #f5eee6; /* beige (faculty theme) */
         --surface: #fff;
-        --surface-soft: #fbf7f7;
+        --surface-soft: #fbf7f2;
         --ink: #241f20;
-        --muted: #756b6d;
+        --muted: #6b6163; /* >= 4.5:1 on beige */
         --line: #eadfe1;
         --rose: #b97882;
         --rose-dark: #925861;
@@ -12,7 +13,7 @@
         --green-soft: #e6f4ed;
         --red: #a84343;
         --red-soft: #fdeaea;
-        --amber: #9a681c;
+        --amber: #8a5c14; /* >= 4.5:1 on beige */
         --amber-soft: #fff3da;
         --shadow: 0 12px 34px rgba(74, 45, 51, .08);
         --radius: 18px
@@ -2770,3 +2771,47 @@ section[aria-labelledby="trendHeading"],section[aria-labelledby="weekHeading"]{m
 .open-time span{font-weight:500;color:var(--muted);font-size:.78rem}
 .open-time:hover,.open-time:focus-visible{background:var(--rose);color:#fff}.open-time:hover span,.open-time:focus-visible span{color:#fff}
 @media (max-width:560px){.open-day{grid-template-columns:1fr}}
+
+/* ---- Live password help (faculty phase 3) ---- */
+.pw-help{margin-top:8px;display:grid;gap:6px}
+.pw-meter{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pw-bar{flex:1 1 120px;height:6px;border-radius:999px;background:var(--line);overflow:hidden}
+.pw-bar span{display:block;height:100%;width:0;border-radius:999px;background:var(--red);transition:width .2s,background .2s}
+.pw-help[data-score="2"] .pw-bar span{background:var(--amber)}
+.pw-help[data-score="3"] .pw-bar span,.pw-help[data-score="4"] .pw-bar span{background:var(--green)}
+.pw-level{font-size:.85rem;color:var(--muted);min-width:9.5em}
+.pw-help[data-score="1"] .pw-level{color:var(--red)}
+.pw-help[data-score="2"] .pw-level{color:var(--amber)}
+.pw-help[data-score="3"] .pw-level,.pw-help[data-score="4"] .pw-level{color:var(--green)}
+.pw-tip-wrap{position:relative;display:inline-flex}
+.pw-tip-btn{width:24px;height:24px;border-radius:50%;border:1px solid var(--rose);background:var(--surface);color:var(--rose-dark);font-weight:700;font-size:.8rem;cursor:help;padding:0;line-height:1}
+.pw-tip-btn:focus-visible{outline:3px solid var(--rose-soft)}
+.pw-tooltip{position:absolute;right:0;bottom:calc(100% + 8px);width:min(260px,70vw);background:var(--ink);color:#fff;font-size:.8rem;line-height:1.4;padding:8px 10px;border-radius:8px;box-shadow:var(--shadow);opacity:0;visibility:hidden;transition:opacity .15s;z-index:5}
+.pw-tip-wrap:hover .pw-tooltip,.pw-tip-wrap.open .pw-tooltip,.pw-tip-btn:focus-visible+.pw-tooltip{opacity:1;visibility:visible}
+.pw-rules{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:2px 12px;font-size:.84rem;color:var(--muted)}
+.pw-rules li{display:flex;gap:6px;align-items:baseline}
+.pw-rules li.ok{color:var(--green)}
+.pw-mark{width:1em;text-align:center;font-weight:700}
+.pw-match{margin:6px 0 0;font-size:.85rem;font-weight:600;min-height:1.2em}
+.pw-match[data-state="bad"]{color:var(--red)}
+.pw-match[data-state="ok"]{color:var(--green)}
+input.pw-mismatch{border-color:var(--red)!important;box-shadow:0 0 0 3px var(--red-soft)!important}
+
+
+/* ---- Theme: beige, rose pink and old rose; Canva Sans-style type (faculty phase 3) ---- */
+:root{--beige:#efe4d6;--old-rose:#c08081}
+body{letter-spacing:.005em;font-weight:400}
+h1,h2,h3{letter-spacing:-.005em}
+.auth-body{background:linear-gradient(135deg,var(--bg) 0%,#f3e6e2 55%,var(--rose-soft) 100%)}
+.eyebrow,.section-kicker{color:var(--rose-dark)}
+.panel,.auth-card{border-color:var(--beige)}
+.navbar{border-bottom:1px solid var(--beige)}
+/* Slightly larger login and registration text */
+.auth-card{font-size:1.0625rem}
+.auth-card label{font-size:1rem}
+.auth-card input,.auth-card select,.auth-card textarea{font-size:1rem}
+.auth-card .field-help,.auth-card .auth-switch{font-size:.95rem}
+.auth-card .btn{font-size:1.02rem}
+.auth-card-head h2{font-size:1.75rem}
+.simple-auth-card{font-size:1.0625rem}
+.simple-auth-card label{font-size:1rem}

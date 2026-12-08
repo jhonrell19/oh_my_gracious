@@ -26,4 +26,13 @@ expect(clientIpFrom(['REMOTE_ADDR'=>'198.51.100.20','HTTP_X_FORWARDED_FOR'=>'1.2
 expect(clientIpFrom(['REMOTE_ADDR'=>'::1','HTTP_X_FORWARDED_FOR'=>'not-an-ip'])==='::1','garbage xff falls back');
 expect(clientIpFrom(['REMOTE_ADDR'=>'::1'])==='::1','no xff falls back');
 expect(clientIpFrom(['REMOTE_ADDR'=>'::1','HTTP_X_FORWARDED_FOR'=>'2001:db8::1'])==='2001:db8::1','ipv6 client');
+// One password policy: customers 8+, staff 12+, max 72, upper/lower/number/special.
+require_once __DIR__.'/../backend/password-rules.php';
+expect(passwordMinLengthForRole('user')===8 && passwordMinLengthForRole('admin')===12 && passwordMinLengthForRole('super_admin')===12 && passwordMinLengthForRole(null)===8,'min length by role');
+expect(passwordMeetsRules('Salon#2026',8),'valid customer password');
+expect(!passwordMeetsRules('Salon#2026',12),'same password too short for staff');
+expect(passwordMeetsRules('Gracious#Nails2026',12),'valid staff password');
+expect(passwordRuleFailures('salon123',8)===['upper','special'],'reports exactly the missing rules');
+expect(passwordRuleFailures(str_repeat('Aa1!',19),8)===['max'],'over 72 characters rejected');
+expect(passwordRuleFailures('',8)===['length','upper','lower','number','special'],'empty fails everything');
 echo "PASS: $n security checks\n";
