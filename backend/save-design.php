@@ -12,7 +12,7 @@ verifyCsrf();
 
 const FINISHES = ['natural', 'glossy', 'matte', 'chrome', 'pearl', 'cateye', 'glitter', 'holo'];
 const ARTS     = ['solid', 'french', 'ombre'];
-const SHAPES   = ['almond', 'round', 'square', 'coffin', 'stiletto'];
+const SHAPES   = ['natural', 'oval', 'almond', 'round', 'square', 'coffin', 'stiletto'];
 const MAX_DESIGNS_PER_USER = 200;
 
 function cleanHex($v, ?string $fallback = null): ?string

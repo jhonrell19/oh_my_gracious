@@ -93,66 +93,38 @@ $techs = $conn->query(
 
 <?php require __DIR__.'/includes/owner-nav.php'; ?>
 
-<main class="page-wrap"><div class="button-row"><a class="btn secondary" href="technician-schedules.php">Working schedules</a><a class="btn secondary" href="#fixed-booking-times">Fixed booking times</a><a class="btn secondary" href="faculty-settings.php">Booking policies</a><a class="btn secondary" href="system-settings.php#booking-settings">Booking settings</a></div>
+<main class="page-wrap">
     <div class="page-heading">
         <div>
-            
             <h1>Technicians</h1>
-            <p>
-                Manage technicians, their working schedules and the salon's fixed booking times.
-            </p>
+            <p>Manage technicians, their working schedules and the salon's fixed booking times.</p>
         </div>
+        <button class="btn primary" type="button" onclick="document.getElementById('addTechnicianDialog').showModal()">Add Technician</button>
     </div>
+    <div class="button-row sub-links"><a class="btn secondary small" href="technician-schedules.php">Working schedules</a><a class="btn secondary small" href="faculty-settings.php">Booking policies</a><a class="btn secondary small" href="system-settings.php#booking-settings">Booking settings</a></div>
 
     <?php if (isset($_GET['slot_saved'])) { $message = 'Fixed booking time updated.'; $type = 'success'; } elseif (isset($_GET['slot_error'])) { $message = 'Fixed booking time could not be saved.'; $type = 'error'; } ?>
     <?php if ($message): ?>
-        <div class="alert <?=h($type)?>">
-            <?=h($message)?>
-        </div>
+        <div class="alert <?=h($type)?>"><?=h($message)?></div>
     <?php endif; ?>
 
-    <section class="panel">
-        <h2>Add Technician</h2>
-
-        <form method="POST" class="form-grid two">
+    <dialog id="addTechnicianDialog" class="record-dialog" aria-labelledby="addTechnicianTitle">
+        <div class="record-head"><div><h2 id="addTechnicianTitle">Add Technician</h2><p class="muted">The new technician can be assigned to bookings right away.</p></div><button type="button" class="dialog-close" aria-label="Close" onclick="this.closest('dialog').close()">&times;</button></div>
+        <form method="POST" class="record-form">
             <?=csrfInput()?>
             <input type="hidden" name="action" value="save">
-
-            <div class="field">
-                <label for="technician-name">Full Name</label>
-                <input
-                    id="technician-name"
-                    name="full_name"
-                    required
-                >
-            </div>
-
-            <div class="field">
-                <label for="technician-specialization">Specialization</label>
-                <select
-                    id="technician-specialization"
-                    name="specialization"
-                    required
-                >
-                    <option value="" disabled selected>
-                        Choose service type
-                    </option>
-                    <?php foreach ($specializations as $option): ?>
-                        <option value="<?=h($option)?>">
-                            <?=h($option)?>
-                        </option>
-                    <?php endforeach; ?>
+            <div class="field"><label for="technician-name">Full Name</label><input id="technician-name" name="full_name" required></div>
+            <div class="field"><label for="technician-specialization">Specialization</label>
+                <select id="technician-specialization" name="specialization" required>
+                    <option value="" disabled selected>Choose service type</option>
+                    <?php foreach ($specializations as $option): ?><option value="<?=h($option)?>"><?=h($option)?></option><?php endforeach; ?>
                 </select>
             </div>
-
-            <div style="grid-column: 1 / -1;">
-                <button class="btn primary" type="submit">
-                    Add Technician
-                </button>
-            </div>
+            <div class="record-actions"><button type="button" class="btn secondary" onclick="this.closest('dialog').close()">Cancel</button><button class="btn primary" type="submit">Add Technician</button></div>
         </form>
-    </section>
+    </dialog>
 
+    <div class="side-by-side">
     <section class="panel">
         <h2>Technician List</h2>
 
@@ -277,6 +249,7 @@ $techs = $conn->query(
         </div>
     </section>
     <?php require __DIR__.'/includes/fixed-booking-times.php'; ?>
+    </div>
 </main>
 
 <script src="js/site-ui.js?v=3" defer></script>

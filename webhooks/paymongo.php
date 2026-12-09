@@ -30,10 +30,10 @@ try {
         $conn->rollback(); respond(503, false);
     }
     $terms=bookingTerms($conn,$e['booking_id']);
-    $expected=$terms?(int)$terms['deposit_centavos']:(int)round((float)$b['amount']*100);
+    $expected=paymentChargeCentavos($terms?(int)$terms['deposit_centavos']:(int)round((float)$b['amount']*100));
     if($terms && $terms['payment_mode']!==($live?'live':'test'))throw new RuntimeException('Payment mode mismatch.');
     if (!$p || $p['gateway'] !== 'paymongo' || $request['session_id'] !== $e['session_id']
-        || (int)round((float)$p['amount']*100) !== $e['amount']
+        || paymentChargeCentavos((int)round((float)$p['amount']*100)) !== $e['amount']
         || $expected !== $e['amount']) {
         throw new RuntimeException('Checkout/session/amount mismatch.');
     }

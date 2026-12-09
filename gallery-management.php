@@ -37,7 +37,7 @@ $isPub=fn($v)=>in_array($v,[true,1,'1','t','true'],true);
 <!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gallery | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=menu2"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body<?=$error!==''&&($_POST['action']??'')==='update'?' data-reopen="photo-'.(int)($_POST['photo_id']??0).'"':''?>>
 <?php require __DIR__.'/includes/owner-nav.php';?>
 <main class="page-wrap">
-<div class="page-heading"><div><h1>Gallery</h1><p>Photos of finished work. Customers browse them for ideas and can pick one when they book.</p></div><a class="btn secondary" href="gallery.php">View as a customer</a></div>
+<div class="page-heading"><div><h1>Gallery</h1><p>Photos of finished work. Customers browse them for ideas and can pick one when they book.</p></div></div>
 <?php if(!$ready):?><div class="alert warning">The gallery needs a database update before photos can be added. Apply migration 20261208130000_nail_gallery.sql.</div><?php endif;?>
 <?php foreach(['added'=>'Photo added to the gallery.','saved'=>'Photo details saved.','deleted'=>'Photo removed.'] as $k=>$msg):if(isset($_GET[$k])):?><div class="alert success" role="status"><?=$msg?></div><?php endif;endforeach;?>
 <?php if($error!==''):?><div class="alert error" role="alert"><?=h($error)?></div><?php endif;?>

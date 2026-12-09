@@ -17,6 +17,12 @@ function requireSalonStaff(): void {
     requireLogin();
     if(!isRegularAdmin()&&!isSuperAdmin()){http_response_code(403);exit('Access denied.');}
 }
+/** Appointment actions belong to the front desk. The owner can view appointments but not change them. */
+function requireFrontDesk(): void {
+    requireLogin();
+    if(isSuperAdmin())redirectTo('admin-bookings.php?error='.urlencode('The owner view is read-only. The front desk handles appointment actions.'));
+    if(!isRegularAdmin()){http_response_code(403);exit('Access denied.');}
+}
 function depositCents(int $total,int $configured): int { return max(0,min($total,$configured)); }
 function bookingTerms($conn,int $id): ?array {
     if(!facultyReady($conn))return null;

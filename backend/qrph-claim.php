@@ -18,8 +18,8 @@ try{
  if($existing&&$existing['status']==='submitted'){$conn->commit();redirectTo('qrph-payment.php?id='.$id);}
  $recent=facultyQuery($conn,"SELECT count(*) n FROM payment_claim WHERE order_id=? AND submitted_at>=now()-interval '24 hours'",[$id]);
  if((int)$recent[0]['n']>=5)throw new DomainException('Maximum five reports per booking in 24 hours. Contact the salon.');
- $row=facultyQuery($conn,"INSERT INTO payment_claim(order_id,reference_number,amount_cents,submitted_by,reported_paid_at,qr_sha256) VALUES(?,?,?,?,?,?) RETURNING id",[$id,$ref,$due,$uid,$time->format(DATE_ATOM),$qr['sha256']]);
- audit($conn,'qrph_claim_submitted','payment_claim',(int)$row[0]['id'],['booking_id'=>$id,'amount_cents'=>$due]);
+ $row=facultyQuery($conn,"INSERT INTO payment_claim(order_id,reference_number,amount_cents,submitted_by,reported_paid_at,qr_sha256) VALUES(?,?,?,?,?,?) RETURNING id",[$id,$ref,paymentChargeCentavos($due),$uid,$time->format(DATE_ATOM),$qr['sha256']]);
+ audit($conn,'qrph_claim_submitted','payment_claim',(int)$row[0]['id'],['booking_id'=>$id,'amount_cents'=>paymentChargeCentavos($due)]);
  notifyActiveStaff($conn,'QR Ph payment to check','Booking #'.$id.' has a payment report awaiting verification.','qrph-review.php');
  $conn->commit();redirectTo('qrph-payment.php?id='.$id);
 }catch(Throwable $e){$conn->rollback();qrphFailure($e,'booking-history.php');}

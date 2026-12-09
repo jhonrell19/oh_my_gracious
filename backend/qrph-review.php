@@ -14,7 +14,7 @@ try{
  if(!qrphMayReview($role,$c['status'],$action))throw new DomainException('This claim has already been reviewed or this action is not allowed.');
  if((int)$b['user_id']!==(int)$c['submitted_by'])throw new DomainException('Booking ownership changed; escalate to the owner.');
  $due=qrphDue($conn,$b,$p);
- if((int)$c['amount_cents']!==$due)throw new DomainException('The amount changed. Reconcile the booking before reviewing this claim.');
+ if((int)$c['amount_cents']!==paymentChargeCentavos($due))throw new DomainException('The amount changed. Reconcile the booking before reviewing this claim.');
  if($action==='confirm'){
   if(!qrphEligible($b,$p))throw new DomainException('The booking is no longer pending or approved and unpaid.');
   $provider=qrphProviderReference((string)($_POST['provider_reference']??''));
