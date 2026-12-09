@@ -105,3 +105,160 @@ document.addEventListener('toggle',event=>{
   const d=event.target;if(!(d instanceof HTMLDetailsElement)||!d.classList.contains('action-menu')||!d.open)return;
   document.querySelectorAll('details.action-menu[open]').forEach(o=>{if(o!==d)o.open=false;});
 },true);
+
+/* ---------------------------------------------------------------
+   Tables: on phones every list becomes stacked cards.
+   Each cell gets its column name as a label.
+   --------------------------------------------------------------- */
+(() => {
+  const label = () => {
+    document.querySelectorAll('.table-scroll table, .table-card table').forEach(t => {
+      if (t.hasAttribute('data-no-stack')) return;
+      t.classList.add('stack-on-phone');
+      const heads = [...(t.tHead?.rows[0]?.cells || [])].map(th => th.textContent.trim());
+      [...t.tBodies].forEach(tb => [...tb.rows].forEach(tr => {
+        let col = 0;
+        [...tr.cells].forEach(td => {
+          if (td.tagName === 'TD' && !td.hasAttribute('data-label') && heads[col]) td.setAttribute('data-label', heads[col]);
+          col += td.colSpan || 1;
+        });
+      }));
+    });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', label, { once: true }); else label();
+})();
+
+/* ---------------------------------------------------------------
+   One Save button per section.
+   <table data-bulk-save="services"> whose rows each have their own
+   <form id> + controls with form="id" get a single "Save changes"
+   bar. Only edited rows are sent, one by one, to the same endpoint
+   the old row buttons used, so server rules are unchanged.
+   --------------------------------------------------------------- */
+(() => {
+  const errorFrom = (res, html) => {
+    if (!res.ok) return `The server answered ${res.status}.`;
+    if (/[?&](error|slot_error)=/.test(res.url)) {
+      const u = new URL(res.url); return u.searchParams.get('error') || 'This change could not be saved.';
+    }
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const bad = doc.querySelector('.alert.error');
+    return bad ? bad.textContent.trim() : '';
+  };
+  const setup = table => {
+    const rows = [...table.querySelectorAll('tbody tr')].map(tr => {
+      const form = tr.querySelector('form[id]');
+      if (!form) return null;
+      const controls = [...document.querySelectorAll('[form="' + CSS.escape(form.id) + '"]')]
+        .filter(c => c.type !== 'hidden' && c.type !== 'submit');
+      const snap = () => controls.map(c => (c.type === 'checkbox' ? c.checked : c.value)).join('\u0001');
+      const cell = form.closest('td');
+      if (cell) {
+        cell.classList.add('bulk-row-save');
+        const idx = [...cell.parentNode.cells].indexOf(cell);
+        const th = table.tHead?.rows[0]?.cells[idx]; if (th) th.classList.add('bulk-row-save');
+      }
+      return { tr, form, controls, snap, orig: snap() };
+    }).filter(Boolean);
+    if (!rows.length) return;
+
+    const bar = document.createElement('div');
+    bar.className = 'save-bar';
+    bar.innerHTML = '<p class="save-status" role="status" aria-live="polite">No unsaved changes</p>' +
+      '<div class="save-bar-actions"><button type="button" class="btn ghost" data-discard hidden>Discard</button>' +
+      '<button type="button" class="btn primary" data-save disabled>Save changes</button></div>';
+    (table.closest('.table-scroll') || table).insertAdjacentElement('afterend', bar);
+    const status = bar.querySelector('.save-status'), save = bar.querySelector('[data-save]'), discard = bar.querySelector('[data-discard]');
+    let busy = false;
+
+    const dirtyRows = () => rows.filter(r => r.snap() !== r.orig);
+    const refresh = () => {
+      const dirty = dirtyRows();
+      rows.forEach(r => r.tr.classList.toggle('is-dirty', dirty.includes(r)));
+      if (busy) return;
+      save.disabled = !dirty.length; discard.hidden = !dirty.length;
+      if (dirty.length) { status.dataset.state = 'dirty'; status.textContent = dirty.length + ' unsaved change' + (dirty.length === 1 ? '' : 's'); }
+      else if (status.dataset.state === 'dirty') { status.dataset.state = ''; status.textContent = 'No unsaved changes'; }
+    };
+    table.addEventListener('input', refresh);
+    table.addEventListener('change', refresh);
+    // Enter in a row field saves the whole section instead of one row.
+    table.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input') && !save.disabled) { e.preventDefault(); save.click(); } });
+    rows.forEach(r => r.form.addEventListener('submit', e => { e.preventDefault(); if (!save.disabled) save.click(); }));
+
+    discard.addEventListener('click', () => { location.reload(); });
+    save.addEventListener('click', async () => {
+      const dirty = dirtyRows();
+      for (const r of dirty) for (const c of r.controls) if (!c.checkValidity()) { c.reportValidity(); return; }
+      busy = true; save.disabled = true; discard.hidden = true; save.textContent = 'Saving…'; save.setAttribute('aria-busy', 'true');
+      status.dataset.state = 'busy'; status.textContent = 'Saving ' + dirty.length + ' change' + (dirty.length === 1 ? '' : 's') + '…';
+      const failed = [];
+      for (const r of dirty) {
+        r.tr.classList.remove('has-error'); r.tr.removeAttribute('title');
+        try {
+          const res = await fetch(r.form.getAttribute('action') || location.pathname + location.search, { method: 'POST', body: new FormData(r.form), credentials: 'same-origin' });
+          const err = errorFrom(res, await res.text());
+          if (err) { failed.push(err); r.tr.classList.add('has-error'); r.tr.title = err; } else { r.orig = r.snap(); }
+        } catch (e) { failed.push('Network error. Check your connection.'); r.tr.classList.add('has-error'); }
+      }
+      busy = false; save.textContent = 'Save changes'; save.removeAttribute('aria-busy');
+      if (failed.length) {
+        status.dataset.state = 'error';
+        status.textContent = (dirty.length - failed.length) + ' saved, ' + failed.length + ' not saved: ' + failed[0];
+      } else {
+        status.dataset.state = 'ok';
+        status.textContent = '✓ ' + dirty.length + ' change' + (dirty.length === 1 ? '' : 's') + ' saved';
+      }
+      refresh();
+    });
+    window.addEventListener('beforeunload', e => { if (dirtyRows().length && !busy) { e.preventDefault(); e.returnValue = ''; } });
+    refresh();
+  };
+  const init = () => document.querySelectorAll('table[data-bulk-save]').forEach(setup);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true }); else init();
+})();
+
+/* ---------------------------------------------------------------
+   Buttons react the same way everywhere: a submitted form shows
+   "Saving…" on its button and blocks double clicks.
+   --------------------------------------------------------------- */
+document.addEventListener('submit', e => {
+  const form = e.target;
+  if (e.defaultPrevented || !(form instanceof HTMLFormElement) || (form.method || 'get').toLowerCase() !== 'post') return;
+  const btn = e.submitter && e.submitter.matches('button, input[type=submit]') ? e.submitter : form.querySelector('button[type=submit], button:not([type])');
+  if (!btn || btn.hasAttribute('data-no-busy')) return;
+  if (form.dataset.submitting === '1') { e.preventDefault(); return; }
+  form.dataset.submitting = '1';
+  // Disable after the browser has read the clicked button's name/value.
+  setTimeout(() => { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.classList.add('is-busy'); }, 0);
+  // Safety net for downloads or a slow server: allow another try after 15 seconds.
+  setTimeout(() => { delete form.dataset.submitting; btn.disabled = false; btn.removeAttribute('aria-busy'); btn.classList.remove('is-busy'); }, 15000);
+});
+window.addEventListener('pageshow', () => document.querySelectorAll('form[data-submitting]').forEach(f => {
+  delete f.dataset.submitting;
+  f.querySelectorAll('[aria-busy="true"]').forEach(b => { b.disabled = false; b.removeAttribute('aria-busy'); b.classList.remove('is-busy'); });
+}));
+
+/* ---------------------------------------------------------------
+   Live list search: <input data-filter-table="#id" data-filter-count="#id" data-filter-noun="service">
+   Matches row text and the values typed in row fields.
+   --------------------------------------------------------------- */
+(() => {
+  const init = () => document.querySelectorAll('input[data-filter-table]').forEach(input => {
+    const table = document.querySelector(input.dataset.filterTable); if (!table) return;
+    const count = input.dataset.filterCount ? document.querySelector(input.dataset.filterCount) : null;
+    const noun = input.dataset.filterNoun || 'item';
+    const rows = [...table.querySelectorAll('tbody tr')].filter(r => !r.classList.contains('day-row'));
+    const text = r => (r.textContent + ' ' + [...r.querySelectorAll('input:not([type=hidden]),select,textarea')].map(c => c.tagName === 'SELECT' ? c.options[c.selectedIndex]?.text || '' : c.value).join(' ')).toLowerCase();
+    const run = () => {
+      const q = input.value.trim().toLowerCase(); let n = 0;
+      rows.forEach(r => { const ok = !q || text(r).includes(q); r.hidden = !ok; if (ok) n++; });
+      if (count) count.textContent = q ? `${n} of ${rows.length} ${noun}${rows.length === 1 ? '' : 's'}` : `${rows.length} ${noun}${rows.length === 1 ? '' : 's'}`;
+    };
+    input.addEventListener('input', run);
+    // Live filter replaces the server search round trip.
+    input.form?.addEventListener('submit', e => { e.preventDefault(); run(); });
+    run();
+  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true }); else init();
+})();
