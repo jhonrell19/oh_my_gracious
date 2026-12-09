@@ -86,7 +86,7 @@ function servicePriceText(array $service): string
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Book Appointment | Oh My Gracious</title>
-    <link rel="stylesheet" href="css/style.css?v=menu2">
+    <link rel="stylesheet" href="css/style.css?v=menu3">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
 <body>
 <?php require __DIR__.'/includes/customer-nav.php'; ?>
@@ -682,7 +682,7 @@ filterServices();
 updateSummary();
 </script>
 <?php endif; ?>
-<script src="js/site-ui.js?v=3" defer></script><script src="js/booking-wizard.js?v=2" defer></script></body><script>
+<script src="js/site-ui.js?v=4" defer></script><script src="js/booking-wizard.js?v=2" defer></script></body><script>
 function goBack() {
     if (window.history.length > 1) {
         window.history.back();

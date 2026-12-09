@@ -3238,3 +3238,5 @@ p{max-width:90ch}
 @media (max-width:1100px){.side-by-side{grid-template-columns:1fr}}
 .table-scroll tr.day-row th,.table-card tr.day-row th{top:44px;z-index:1}
 @media (max-width:640px){.table-scroll tr.day-row th,.table-card tr.day-row th{top:0}}
+/* Open drawer must win over the short-menu (customer / front desk) closed state. */
+.navbar.salon-nav-enhanced.salon-nav-open>nav{transform:none!important;visibility:visible!important}
