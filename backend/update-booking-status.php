@@ -1,7 +1,7 @@
 <?php
 
 declare(strict_types=1);
-require_once __DIR__.'/authorization.php';require_once __DIR__.'/csrf.php';require_once __DIR__.'/booking-helper.php';require_once __DIR__.'/notification-helper.php';require_once __DIR__.'/faculty.php';require_once __DIR__.'/qrph-helper.php';requireSalonStaff();verifyCsrf();
+require_once __DIR__.'/authorization.php';require_once __DIR__.'/csrf.php';require_once __DIR__.'/booking-helper.php';require_once __DIR__.'/notification-helper.php';require_once __DIR__.'/faculty.php';require_once __DIR__.'/qrph-helper.php';requireFrontDesk();verifyCsrf();
 $id=(int)($_POST['booking_id']??0);$action=(string)($_POST['action']??'');$allowed=['approve','reject','check_in','complete','mark_paid','cancel','no_show','assign'];
 if($id<=0||!in_array($action,$allowed,true))redirectTo('admin-bookings.php?error='.urlencode('Invalid action.'));
 try{

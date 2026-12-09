@@ -98,7 +98,7 @@ $cssVersion = @filemtime(__DIR__ . '/css/ar-tryon.css') ?: 1;
         <button class="btn ghost" id="captureBtn" disabled>Capture</button>
       </div>
 
-      <div class="ar-live-stats" role="status">
+      <div class="ar-live-stats" role="status" hidden>
         <span id="trackingStatus">Camera off</span>
         <span id="nailCount">0 nails</span>
         <span id="inferenceTime">AI: — ms</span>
@@ -123,6 +123,17 @@ $cssVersion = @filemtime(__DIR__ . '/css/ar-tryon.css') ?: 1;
       <div class="ctl-title"><span>Shade library</span><small id="shadeName">&nbsp;</small></div>
       <div class="chip-scroll" id="shadeFilters" role="group" aria-label="Shade families"></div>
       <div class="shade-grid" id="shadeGrid"></div>
+
+      <div class="ctl-title"><span>Nail shape</span></div>
+      <select id="nailShape" aria-label="Nail shape">
+        <option value="natural" selected>Natural (my own nail shape)</option>
+        <option value="oval">Oval</option>
+        <option value="round">Rounded</option>
+        <option value="almond">Almond</option>
+        <option value="stiletto">Stiletto</option>
+        <option value="coffin">Ballerina</option>
+        <option value="square">Square</option>
+      </select>
 
       <div class="ctl-title"><span>Apply to</span><small>tap a finger for custom nails</small></div>
       <div class="finger-targets" id="fingerTargets" role="group" aria-label="Apply to which nails"></div>
@@ -203,12 +214,6 @@ $cssVersion = @filemtime(__DIR__ . '/css/ar-tryon.css') ?: 1;
       <details class="ar-advanced-controls">
         <summary>Landmark fallback</summary>
         <p class="ar-fallback-note">Only used if the AI model is unavailable or has not found nails yet.</p>
-        <label for="nailShape">Fallback shape</label>
-        <select id="nailShape">
-          <option value="almond">Almond</option><option value="round">Round</option>
-          <option value="square">Square</option><option value="coffin">Coffin</option>
-          <option value="stiletto">Stiletto</option>
-        </select>
         <label for="nailSize">Fallback size</label>
         <input type="range" id="nailSize" min="0.65" max="1.7" step="0.05" value="1.0">
         <label for="verticalOffset">Fallback vertical calibration</label>

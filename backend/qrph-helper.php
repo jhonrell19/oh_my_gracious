@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/faculty.php';
 require_once __DIR__.'/qrph-rules.php';
+require_once __DIR__.'/payment-validation.php';
 function qrphTablesReady($conn): bool {
     static $ready;
     if($ready!==null)return $ready;

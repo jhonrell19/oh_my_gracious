@@ -3171,3 +3171,70 @@ fieldset.form-section legend{font-size:var(--step-1);font-weight:650;padding:0;m
 .inspiration-link img{width:32px;height:32px;object-fit:cover;border-radius:6px}
 .inspiration-none span{width:100%;box-sizing:border-box}
 .inspiration-picker label{min-width:0}
+
+/* ===================================================================
+   OMG-PANEL-FEEDBACK-20261209: panel review changes
+   =================================================================== */
+
+/* Font: Canva Sans when the device has it, otherwise the existing Albert Sans. */
+body,button,input,select,textarea{font-family:"Canva Sans","Albert Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+
+/* Use the whole screen instead of a narrow column with empty sides. */
+.page-wrap{width:min(1440px,94vw);padding:24px 0 48px}
+.page-wrap.narrow{width:min(900px,94vw)}
+.page-heading{margin-bottom:18px;padding-bottom:14px;gap:16px}
+.page-heading p{max-width:none}
+.panel,.table-card .panel{padding:18px}
+.panel+.panel,.table-card+.panel{margin-top:16px}
+p{max-width:90ch}
+
+/* Primary page action sits on the right of the heading. */
+.page-heading{display:flex;justify-content:space-between;flex-wrap:wrap}
+.page-heading>.btn,.page-heading>.view-tabs{margin-left:auto;align-self:flex-end;flex:none}
+.sub-links{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+
+/* Burger button on every screen size. The menu opens as a side drawer from the left. */
+.navbar.salon-nav-enhanced>.salon-menu-toggle,
+.navbar.salon-nav-enhanced:not(:has(nav>a:nth-child(8)))>.salon-menu-toggle{display:inline-flex!important;order:-1!important;margin:0 4px 0 0!important}
+.navbar.salon-nav-enhanced>.logo{order:0}
+.navbar.salon-nav-enhanced>.omg-notif{order:2;margin-left:auto!important}
+.navbar.salon-nav-enhanced>nav,
+.navbar.salon-nav-enhanced:not(:has(nav>a:nth-child(8)))>nav{
+  display:flex!important;position:fixed!important;top:0!important;left:0!important;right:auto!important;bottom:0;
+  z-index:1001;width:min(280px,84vw)!important;max-height:none!important;height:100dvh;margin:0!important;
+  padding:76px 12px 16px!important;flex-direction:column!important;align-items:stretch!important;gap:2px!important;
+  overflow-y:auto!important;background:var(--surface)!important;border:0!important;border-right:1px solid var(--line)!important;
+  border-radius:0!important;box-shadow:8px 0 32px rgba(46,31,36,.16)!important;
+  transform:translateX(-105%);visibility:hidden;transition:transform .22s ease,visibility 0s linear .22s}
+.navbar.salon-nav-enhanced.salon-nav-open>nav{transform:none;visibility:visible;transition:transform .22s ease}
+.navbar.salon-nav-enhanced>nav>a,
+.navbar.salon-nav-enhanced:not(:has(nav>a:nth-child(8)))>nav>a{width:100%!important;min-height:44px;padding:10px 14px!important;white-space:normal;border-radius:var(--radius-control)!important}
+.navbar.salon-nav-enhanced>nav>a.active,.navbar.salon-nav-enhanced>nav>a[aria-current="page"],
+.navbar.salon-nav-enhanced:not(:has(nav>a:nth-child(8)))>nav>a.active,.navbar.salon-nav-enhanced:not(:has(nav>a:nth-child(8)))>nav>a[aria-current="page"]{background:var(--rose-soft);color:var(--rose-dark);box-shadow:inset 3px 0 0 var(--rose-dark)!important;border-radius:0 var(--radius-control) var(--radius-control) 0!important}
+.navbar.salon-nav-enhanced>nav>a.logout-btn{margin-top:auto}
+.navbar.salon-nav-enhanced>.salon-menu-toggle{position:relative;z-index:1002}
+.navbar.salon-nav-enhanced.salon-nav-open::after{content:"";position:fixed;inset:0;z-index:1000;background:rgb(46 31 36 / .35)}
+@media (prefers-reduced-motion:reduce){.navbar.salon-nav-enhanced>nav{transition:none!important}}
+
+/* Long lists: about 8 rows on screen, the rest scrolls inside the list. */
+.table-scroll,.table-card:not(:has(.table-scroll)){max-height:34rem;overflow:auto}
+.table-card:not(:has(.table-scroll)) table thead th,.table-scroll table thead th{position:sticky;top:0;z-index:2;background:var(--surface)!important}
+@media (max-width:640px){.table-scroll,.table-card:not(:has(.table-scroll)){max-height:70dvh}}
+
+/* Row actions in one dropdown instead of a row of buttons. */
+.action-menu{position:relative;display:inline-block}
+.action-menu>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.action-menu>summary::-webkit-details-marker{display:none}
+.action-menu>summary::after{content:"";width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg);transition:transform .15s}
+.action-menu[open]>summary::after{transform:translateY(1px) rotate(-135deg)}
+.action-menu .action-stack{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-top:8px;padding:8px;min-width:11rem;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-control)}
+.action-menu .action-stack .btn,.action-menu .action-stack form,.action-menu .action-stack form .btn{width:100%;text-align:left;justify-content:flex-start}
+.action-menu:not(:has(.action-stack>*,form)){display:none}
+.action-menu>form.stack{display:grid;gap:6px;margin-top:8px;min-width:13rem}
+
+/* Technicians and fixed booking times side by side. */
+.side-by-side{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.side-by-side>.panel{margin:0}
+@media (max-width:1100px){.side-by-side{grid-template-columns:1fr}}
+.table-scroll tr.day-row th,.table-card tr.day-row th{top:44px;z-index:1}
+@media (max-width:640px){.table-scroll tr.day-row th,.table-card tr.day-row th{top:0}}

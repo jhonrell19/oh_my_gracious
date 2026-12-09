@@ -123,14 +123,14 @@ $like='%'.mb_strtolower($search).'%';$serviceQuery->bind_param('sss',$like,$like
             <h1>Services and prices</h1>
             <p>These prices are fully owner-managed. Use Fixed for normal services, Per Nail for nail-art charges, and Range when the final price depends on the client's condition or service requirement.</p>
         </div>
+        <button class="btn primary" type="button" onclick="document.getElementById('addServiceDialog').showModal()">Add Service</button>
     </div>
 
     <?php if ($message): ?>
         <div class="alert <?=$type?>"><?=h($message)?></div>
     <?php endif; ?>
 
-<button class="btn primary" type="button" onclick="document.getElementById('addServiceDialog').showModal()">Add Service</button>
-    <dialog id="addServiceDialog" aria-labelledby="addServiceTitle"><h2 id="addServiceTitle">Add Service</h2><button type="button" class="btn secondary" onclick="this.closest('dialog').close()">Close</button>
+<dialog id="addServiceDialog" aria-labelledby="addServiceTitle"><h2 id="addServiceTitle">Add Service</h2><button type="button" class="btn secondary" onclick="this.closest('dialog').close()">Close</button>
         <form method="POST" class="form-grid four">
             <?=csrfInput()?>
             <input type="hidden" name="action" value="save">

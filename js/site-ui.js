@@ -29,7 +29,7 @@
 /* OMG-RESPONSIVE-MENU-20261121: shared customer / front desk / owner navigation */
 (() => {
   'use strict';
-  const breakpoint = '(max-width: 1360px)';
+  const breakpoint = '(min-width: 0px)'; // burger menu on every screen size
 
   function installMenus() {
     document.querySelectorAll('header.navbar').forEach((header, index) => {
@@ -99,3 +99,9 @@
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
 })();
+
+/* Only one row-action dropdown open at a time. */
+document.addEventListener('toggle',event=>{
+  const d=event.target;if(!(d instanceof HTMLDetailsElement)||!d.classList.contains('action-menu')||!d.open)return;
+  document.querySelectorAll('details.action-menu[open]').forEach(o=>{if(o!==d)o.open=false;});
+},true);

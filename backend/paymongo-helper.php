@@ -72,6 +72,12 @@ function createPaymongoCheckoutLocked(mysqli|PgMysqliConnection $conn, int $book
                 if((int)round((float)$p['amount']*100)!==(int)$terms['deposit_centavos'])throw new RuntimeException('Deposit amount mismatch.');
                 $items=[['name'=>'Booking #'.$bookingId.' deposit (deducted from total)','quantity'=>1,'amount'=>(int)$terms['deposit_centavos'],'currency'=>'PHP']];
             }elseif((int)round((float)$p['amount']*100)!==(int)round((float)$b['amount']*100)){throw new RuntimeException('Payment amount mismatch.');}
+            // Test mode: charge a flat amount. The booking/receipt keep the real price.
+            $realDue=(int)round((float)$p['amount']*100);
+            $charge=paymentChargeCentavos($realDue);
+            if($charge!==$realDue){
+                $items=[['name'=>'Booking #'.$bookingId.' (test payment, real price PHP '.number_format($realDue/100,2).')','quantity'=>1,'amount'=>$charge,'currency'=>'PHP']];
+            }
             if(facultyReady($conn)){
                 $mode=str_starts_with(PAYMONGO_SECRET_KEY,'sk_live_')?'live':'test';
                 if(!$terms){$total=(int)round((float)$b['amount']*100);$st=$conn->prepare('INSERT INTO faculty_booking_terms(booking_id,total_centavos,deposit_centavos,payment_mode) VALUES (?,?,?,?)');$st->bind_param('iiis',$bookingId,$total,$total,$mode);$st->execute();}

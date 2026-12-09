@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__.'/authorization.php';require_once __DIR__.'/db.php';require_once __DIR__.'/csrf.php';require_once __DIR__.'/faculty.php';requireSalonStaff();verifyCsrf();
+require_once __DIR__.'/authorization.php';require_once __DIR__.'/db.php';require_once __DIR__.'/csrf.php';require_once __DIR__.'/faculty.php';requireFrontDesk();verifyCsrf();
 $id=(int)($_POST['booking_id']??0);
 try{
  if(!facultyReady($conn))throw new RuntimeException('Deposit tracking is unavailable.');

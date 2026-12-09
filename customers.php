@@ -20,7 +20,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     }
 }
 $q=mb_substr(trim((string)($_GET['q']??'')),0,120);
-$perPage=15;$page=max(1,(int)($_GET['page']??1));
+$perPage=8;$page=max(1,(int)($_GET['page']??1));
 $where="u.role='user'";$args=[];
 if($q!==''){$where.=" AND (LOWER(u.full_name) LIKE ? OR LOWER(u.email) LIKE ? OR u.phone_number LIKE ?)";$like='%'.mb_strtolower($q).'%';$args=[$like,$like,'%'.$q.'%'];}
 $total=(int)facultyQuery($conn,"SELECT COUNT(*) n FROM users u WHERE $where",$args)[0]['n'];

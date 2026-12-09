@@ -305,7 +305,7 @@ function updateRuntimeStatus(){
   retryModel.hidden=aiPhase!=='error';retryModel.disabled=aiBusy;
 }
 function setupRuntimeStatus(){
-  runtimeStatus=document.createElement('p');runtimeStatus.id='arRuntimeStatus';
+  runtimeStatus=document.createElement('p');runtimeStatus.id='arRuntimeStatus';runtimeStatus.hidden=true; // build/GPU/fps line is developer-only
   runtimeStatus.style.cssText='font-size:13px;line-height:1.5;margin:10px 0;overflow-wrap:anywhere';
   retryModel=document.createElement('button');retryModel.type='button';retryModel.textContent='Retry AI loading';retryModel.hidden=true;
   el.startBtn.parentNode.appendChild(runtimeStatus);el.startBtn.parentNode.appendChild(retryModel);
@@ -652,7 +652,8 @@ function scheduleAi(handsLm, W, H, persistent = false) {
 
 /* ------------------------------------------------------------------ per-nail pipeline */
 function ensureMask(c) {
-  const key = `${ai.boost}|${ai.soft}`;
+  const shape = currentShape();
+  const key = `${ai.boost}|${ai.soft}|${shape}`;
   if (c.maskKey === key && c.mask) return;
   const w = c.raw.width, h = c.raw.height;
   tmpCanvas.width = w; tmpCanvas.height = h;
@@ -661,7 +662,7 @@ function ensureMask(c) {
   else for (let y = -ai.boost; y <= ai.boost; y++) for (let x = -ai.boost; x <= ai.boost; x++)
     if (x * x + y * y <= ai.boost * ai.boost + 0.5) tctx.drawImage(c.raw, x, y);   // dilation, once per mask
 
-  if (!c.mask) { c.mask = mk(w, h); c.maskCtx = c.mask.getContext('2d', { willReadFrequently: true }); }
+  if (!c.mask || c.maskPad) { c.mask = mk(w, h); c.maskCtx = c.mask.getContext('2d', { willReadFrequently: true }); c.maskPad = 0; }
   const m = c.maskCtx; m.setTransform(1, 0, 0, 1, 0, 0); m.clearRect(0, 0, w, h);
   if (ai.soft > 0 && SUPPORTS_FILTER) { m.filter = `blur(${ai.soft}px)`; m.drawImage(tmpCanvas, 0, 0); m.filter = 'none'; }
   else if (ai.soft > 0) {                                                          // Safari fallback: down/up-sample blur
@@ -680,16 +681,51 @@ function ensureMask(c) {
   }
   if (umax < umin) { umin = -6; umax = 6; vmin = -6; vmax = 6; }
   c.ext = { umin, umax, vmin, vmax, cx, cy };
+  if (shape !== 'natural') shapeMask(c, shape);
   c.maskKey = key; c.baseKey = null;
+  ({ umin, umax, vmin, vmax } = c.ext);
   const r = rng(c.id * 7919 + 13), L = umax - umin, Wd = vmax - vmin, n = clamp(Math.round(L * Wd / 22), 14, 60);
   c.sparkles = Array.from({ length: n }, () => ({ u: lerp(umin, umax, r()), v: lerp(vmin, vmax, r()), r: .7 + r() * .9, ph: r() * 6.28, hue: Math.floor(r() * 3) }));
+}
+
+/* Nail shapes: keep the real cuticle half of the AI mask and give the free edge the chosen shape.
+   Longer shapes (almond, stiletto, ballerina) extend past the real tip like a nail extension. */
+const SHAPE_EXTEND = { square: .12, round: .14, oval: .2, almond: .34, coffin: .42, stiletto: .55 };
+function currentShape() { return el.nailShape?.value || 'natural'; }
+function shapeMask(c, shape) {
+  const e = c.ext, L = e.umax - e.umin, Wd = e.vmax - e.vmin;
+  if (L < 4 || Wd < 4) return;
+  const ext = L * (SHAPE_EXTEND[shape] ?? .2), pad = Math.ceil(ext + 6);
+  const w = c.mask.width + pad * 2, h = c.mask.height + pad * 2, out = mk(w, h), o = out.getContext('2d', { willReadFrequently: true });
+  const keepTo = e.umin + L * .55, from = e.umin + L * .45, to = e.umax + ext, vm = (e.vmin + e.vmax) / 2, hw = Wd / 2;
+  o.save(); o.translate(e.cx + pad, e.cy + pad); o.rotate(c.axisAngle);            // +u = toward the fingertip
+  o.beginPath(); o.rect(e.umin - 8, e.vmin - 8, keepTo - e.umin + 8, Wd + 16); o.clip();
+  o.rotate(-c.axisAngle); o.translate(-(e.cx + pad), -(e.cy + pad)); o.drawImage(c.mask, pad, pad);
+  o.restore();
+  o.save(); o.translate(e.cx + pad, e.cy + pad); o.rotate(c.axisAngle); o.fillStyle = '#000';
+  freeEdgePath(o, shape, from, to, vm, hw); o.fill(); o.restore();
+  c.mask = out; c.maskCtx = o; c.maskPad = pad;
+  c.ext = { umin: e.umin, umax: to, vmin: e.vmin, vmax: e.vmax, cx: e.cx + pad, cy: e.cy + pad };
+}
+/* Outline in finger coordinates: u runs from the middle of the nail (from) to the new tip (to). */
+function freeEdgePath(o, shape, from, to, vm, hw) {
+  const len = to - from, top = vm - hw, bot = vm + hw;
+  o.beginPath(); o.moveTo(from, top);
+  if (shape === 'square') { o.lineTo(to - len * .06, top); o.quadraticCurveTo(to, top, to, top + hw * .25); o.lineTo(to, bot - hw * .25); o.quadraticCurveTo(to, bot, to - len * .06, bot); }
+  else if (shape === 'round') { o.lineTo(to - hw * .9, top); o.bezierCurveTo(to - hw * .2, top, to, vm - hw * .45, to, vm); o.bezierCurveTo(to, vm + hw * .45, to - hw * .2, bot, to - hw * .9, bot); }
+  else if (shape === 'oval') { o.lineTo(from + len * .35, top); o.bezierCurveTo(from + len * .8, top + hw * .05, to, vm - hw * .55, to, vm); o.bezierCurveTo(to, vm + hw * .55, from + len * .8, bot - hw * .05, from + len * .35, bot); }
+  else if (shape === 'almond') { o.lineTo(from + len * .3, top); o.bezierCurveTo(from + len * .72, top + hw * .12, to - len * .06, vm - hw * .22, to, vm); o.bezierCurveTo(to - len * .06, vm + hw * .22, from + len * .72, bot - hw * .12, from + len * .3, bot); }
+  else if (shape === 'stiletto') { o.lineTo(from + len * .22, top); o.bezierCurveTo(from + len * .55, top + hw * .2, to - len * .15, vm - hw * .1, to, vm); o.bezierCurveTo(to - len * .15, vm + hw * .1, from + len * .55, bot - hw * .2, from + len * .22, bot); }
+  else if (shape === 'coffin') { o.lineTo(from + len * .3, top); o.lineTo(to, vm - hw * .42); o.lineTo(to, vm + hw * .42); o.lineTo(from + len * .3, bot); }
+  else { o.lineTo(to, top); o.lineTo(to, bot); }
+  o.lineTo(from, bot); o.closePath();
 }
 
 function ensureBase(c, st) {
   const key = [st.color, st.color2, st.finish, st.art, c.maskKey].join('|');
   if (c.baseKey === key && c.base) return;
   const w = c.mask.width, h = c.mask.height, e = c.ext;
-  if (!c.base) { c.base = mk(w, h); c.baseCtx = c.base.getContext('2d'); }
+  if (!c.base || c.base.width !== w || c.base.height !== h) { c.base = mk(w, h); c.baseCtx = c.base.getContext('2d'); }
   const b = c.baseCtx; b.setTransform(1, 0, 0, 1, 0, 0); b.globalCompositeOperation = 'source-over'; b.globalAlpha = 1; b.clearRect(0, 0, w, h);
   b.save(); b.translate(e.cx, e.cy); b.rotate(c.axisAngle);          // +u = toward the fingertip
   const u0 = e.umin - 4, u1 = e.umax + 4, v0 = e.vmin - 4, v1 = e.vmax + 4, L = e.umax - e.umin, Wd = e.vmax - e.vmin, col = st.color;
@@ -742,7 +778,7 @@ function bandU(s, e, center, half, color, alpha) {
 function composeNail(c, st, pose, now) {
   if (!SHINY.has(st.finish)) return c.base;
   const w = c.base.width, h = c.base.height, e = c.ext, Wd = e.vmax - e.vmin, L = e.umax - e.umin;
-  if (!c.scratch) { c.scratch = mk(w, h); c.scratchCtx = c.scratch.getContext('2d'); }
+  if (!c.scratch || c.scratch.width !== w || c.scratch.height !== h) { c.scratch = mk(w, h); c.scratchCtx = c.scratch.getContext('2d'); }
   const s = c.scratchCtx; s.setTransform(1, 0, 0, 1, 0, 0); s.globalCompositeOperation = 'source-over'; s.globalAlpha = 1; s.clearRect(0, 0, w, h); s.drawImage(c.base, 0, 0);
   s.globalCompositeOperation = 'source-atop'; s.globalAlpha=pose.shine; s.translate(e.cx, e.cy); s.rotate(c.axisAngle);
   const shift = .18 * Math.sin(pose.rot) + .12 * pose.tilt + .23 * Math.sin(pose.roll) - .14, center = clamp(.5 + shift, .2, .8);
@@ -868,7 +904,7 @@ function drawNails(handsLm, now, W, H) {
     ensureMask(c);
     let src, alpha;
     if (ai.showMask) {
-      if (!c.diag) { c.diag = mk(c.mask.width, c.mask.height); }
+      if (!c.diag || c.diag.width !== c.mask.width || c.diag.height !== c.mask.height) { c.diag = mk(c.mask.width, c.mask.height); }
       const d = c.diag.getContext('2d'); d.globalCompositeOperation = 'source-over'; d.clearRect(0, 0, c.diag.width, c.diag.height);
       d.fillStyle = 'rgb(20,255,90)'; d.fillRect(0, 0, c.diag.width, c.diag.height); d.globalCompositeOperation = 'destination-in'; d.drawImage(c.mask, 0, 0);
       src = c.diag; alpha = .92 * fade;
@@ -879,7 +915,7 @@ function drawNails(handsLm, now, W, H) {
     }
     fctx.save(); fctx.globalAlpha = alpha;
     fctx.translate(pose.tip.x, pose.tip.y); fctx.rotate(pose.rot); fctx.scale(pose.s, pose.s); fctx.rotate(c.axisAngle); fctx.scale(1,pose.width); fctx.rotate(-c.axisAngle); fctx.translate(-c.tip.x, -c.tip.y);
-    fctx.drawImage(src, c.x, c.y); fctx.restore();
+    fctx.drawImage(src, c.x - (c.maskPad || 0), c.y - (c.maskPad || 0)); fctx.restore();
     drawn++; visible[c.handIndex].add(c.fingerIndex);
   }
   if((!guest && el.useFallback?.checked) && !ai.showMask)handsLm.forEach((lm,i)=>drawFallback(lm,W,H,visible[i],i,exposure[i],bounds));
@@ -889,7 +925,7 @@ function drawNails(handsLm, now, W, H) {
 
 /* ------------------------------------------------------------------ landmark fallback */
 function drawFallback(lm, W, H, visible, handIndex, exposure,bounds) {
-  const shape = el.nailShape?.value || 'almond', size = Number(el.nailSize?.value || 1), vOff = Number(el.verticalOffset?.value || 0);
+  const picked = el.nailShape?.value || 'almond', shape = picked === 'natural' ? 'almond' : picked, size = Number(el.nailSize?.value || 1), vOff = Number(el.verticalOffset?.value || 0);
   FINGERS.forEach((f, i) => {
     if(visible.has(i)||exposure[i]<.25)return;
     const tip = toPx(lm[f.tip], W, H), dip = toPx(lm[f.dip], W, H), pip = toPx(lm[f.pip], W, H);
@@ -914,6 +950,7 @@ function nailPath(c, w, h, shape) {
   if (shape === 'coffin') { c.moveTo(-w * .32, -h / 2); c.lineTo(w * .32, -h / 2); c.lineTo(w * .5, h / 2); c.lineTo(-w * .5, h / 2); c.closePath(); return; }
   if (shape === 'stiletto') { c.moveTo(0, -h / 2); c.lineTo(w * .48, h / 2); c.lineTo(-w * .48, h / 2); c.closePath(); return; }
   if (shape === 'round') { c.ellipse(0, 0, w / 2, h / 2, 0, 0, 6.283); return; }
+  if (shape === 'oval') { c.ellipse(0, 0, w * .44, h / 2, 0, 0, 6.283); return; }
   c.moveTo(0, -h / 2); c.bezierCurveTo(w * .46, -h * .3, w * .42, h * .28, w * .25, h * .45); c.bezierCurveTo(w * .1, h * .55, -w * .1, h * .55, -w * .25, h * .45);
   c.bezierCurveTo(-w * .42, h * .28, -w * .46, -h * .3, 0, -h / 2); c.closePath();
 }
@@ -1252,7 +1289,7 @@ function init() {
       el.designName.value = d.design_name || el.designName.value;
       if (d.design_json) { try { applyDesign(JSON.parse(d.design_json)); } catch (_) { applyDesign({ base: { color: d.nail_color, finish: d.nail_finish } }); } }
       else applyDesign({ base: { color: d.nail_color, finish: d.nail_finish } });
-      if (['almond', 'round', 'square', 'coffin', 'stiletto'].includes(d.nail_shape)) el.nailShape.value = d.nail_shape;
+      if (['natural', 'oval', 'almond', 'round', 'square', 'coffin', 'stiletto'].includes(d.nail_shape)) el.nailShape.value = d.nail_shape;
       if (d.nail_size) el.nailSize.value = clamp(Number(d.nail_size) || 1, .65, 1.7);
       el.verticalOffset.value = clamp(Number(d.vertical_offset) || 0, -60, 60);
     } catch (e) { console.warn('Could not load saved design', e); }

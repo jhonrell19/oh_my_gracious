@@ -45,4 +45,6 @@ rejects(fn()=>paymongoLineItems($rows,79900,80000),'reject payment mismatch');
 rejects(fn()=>paymongoLineItems([],0,0),'reject empty booking');
 $rows[1]['line_total']='50.00';
 rejects(fn()=>paymongoLineItems($rows,79900,79900),'reject bad stored line total');
+expect(paymentChargeCentavos(450000)===(PAYMENT_TEST_CHARGE_CENTAVOS>0?min(PAYMENT_TEST_CHARGE_CENTAVOS,450000):450000),'test mode charges the flat amount');
+expect(paymentChargeCentavos(0)===0,'nothing due stays nothing');
 echo "PASS: $checks payment validation checks\n";
