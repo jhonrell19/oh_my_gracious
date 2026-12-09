@@ -30,22 +30,24 @@
     const box = document.createElement('div');
     box.className = 'pw-help';
     box.innerHTML =
-      `<div class="pw-meter"><div class="pw-bar" aria-hidden="true"><span></span></div>` +
-      `<span class="pw-level" id="${id}-level" aria-live="polite">Strength: —</span>` +
-      `<span class="pw-tip-wrap"><button type="button" class="pw-tip-btn" aria-label="Password rules" aria-describedby="${id}-tip" aria-expanded="false">?</button>` +
-      `<span role="tooltip" class="pw-tooltip" id="${id}-tip">Use ${min}–${MAX} characters with an uppercase letter, a lowercase letter, a number and a special character.</span></span></div>` +
+      `<div class="pw-meter">` +
+        `<div class="pw-meter-head"><span class="pw-meter-title">Password strength` +
+          `<span class="pw-tip-wrap"><button type="button" class="pw-tip-btn" aria-label="Password rules" aria-describedby="${id}-tip" aria-expanded="false">?</button>` +
+          `<span role="tooltip" class="pw-tooltip" id="${id}-tip">Use ${min}–${MAX} characters with an uppercase letter, a lowercase letter, a number and a special character.</span></span>` +
+        `</span><span class="pw-level" id="${id}-level" aria-live="polite">Not set</span></div>` +
+        `<div class="pw-bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>` +
+      `</div>` +
       `<ul class="pw-rules" id="${id}-rules">` + RULES.map(([k, label]) => `<li data-rule="${k}"><span class="pw-mark" aria-hidden="true"></span>${label(min)}</li>`).join('') + `</ul>`;
     anchorOf(input).insertAdjacentElement('afterend', box);
     input.setAttribute('aria-describedby', [input.getAttribute('aria-describedby'), `${id}-rules`, `${id}-level`].filter(Boolean).join(' '));
     input.maxLength = MAX;
 
-    const bar = box.querySelector('.pw-bar span'), level = box.querySelector('.pw-level');
+    const level = box.querySelector('.pw-level');
     const btn = box.querySelector('.pw-tip-btn'), tipWrap = box.querySelector('.pw-tip-wrap');
     const update = () => {
       const v = input.value, s = score(v, min);
       box.dataset.score = String(s);
-      bar.style.width = (s / 4 * 100) + '%';
-      level.textContent = 'Strength: ' + (v ? LEVELS[s] : '—');
+      level.textContent = v ? LEVELS[s] : 'Not set';
       RULES.forEach(([k, , ok]) => {
         const li = box.querySelector(`[data-rule="${k}"]`), pass = ok(v, min);
         li.classList.toggle('ok', pass);

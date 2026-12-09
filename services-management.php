@@ -111,7 +111,7 @@ $like='%'.mb_strtolower($search).'%';$serviceQuery->bind_param('sss',$like,$like
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Services & Pricing | Oh My Gracious</title>
-    <link rel="stylesheet" href="css/style.css?v=menu3">
+    <link rel="stylesheet" href="css/style.css?v=ui5">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
 <body>
 <?php require __DIR__.'/includes/owner-nav.php'; ?>
@@ -192,13 +192,17 @@ $like='%'.mb_strtolower($search).'%';$serviceQuery->bind_param('sss',$like,$like
     <section class="panel">
         <div class="section-heading">
             <div>
-                <h2>Current Services</h2><form method="get"><label>Search services<input name="q" value="<?=h($search)?>" placeholder="Service or category"></label><button class="btn secondary">Search</button></form>
-                <p>Changing a price here updates future bookings only. Existing booking items keep the price that was recorded when the appointment was created.</p>
+                <h2>Current Services</h2>
+                <p class="muted">Price changes apply to future bookings only. Existing bookings keep the price they were made with.</p>
             </div>
         </div>
+        <form method="get" class="list-toolbar" role="search">
+            <label class="search-field"><span class="sr-only">Search services</span><input type="search" name="q" value="<?=h($search)?>" placeholder="Search service or category" data-filter-table="#servicesTable" data-filter-count="#servicesCount" data-filter-noun="service"></label>
+            <p class="list-count" id="servicesCount" aria-live="polite"></p>
+        </form>
 
         <div class="table-scroll">
-            <table>
+            <table id="servicesTable" data-bulk-save="services">
                 <thead>
                 <tr>
                     <th>Category</th>
@@ -259,5 +263,5 @@ $like='%'.mb_strtolower($search).'%';$serviceQuery->bind_param('sss',$like,$like
         </div>
     </section>
 </main>
-<script src="js/site-ui.js?v=4" defer></script></body>
+<script src="js/site-ui.js?v=5" defer></script></body>
 </html>
