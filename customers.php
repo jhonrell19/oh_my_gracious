@@ -36,7 +36,7 @@ if($customers){$ids=array_map(fn($c)=>(int)$c['id'],$customers);
 $techs=$conn->query("SELECT id,full_name FROM technicians WHERE status='active' ORDER BY full_name")->fetch_all(MYSQLI_ASSOC);
 $keep=http_build_query(array_filter(['q'=>$q,'page'=>$page>1?$page:null]));
 ?>
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Customers | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=menu2"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body<?=$error!==''&&!empty($_POST['user_id'])?' data-reopen="customer-'.(int)$_POST['user_id'].'"':''?>>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Customers | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=menu3"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body<?=$error!==''&&!empty($_POST['user_id'])?' data-reopen="customer-'.(int)$_POST['user_id'].'"':''?>>
 <?php if(isSuperAdmin())require __DIR__.'/includes/owner-nav.php';else require __DIR__.'/includes/frontdesk-nav.php';?>
 <main class="page-wrap">
 <div class="page-heading"><div><h1>Customers</h1><p>Select a customer to see their details, allergies and recent visits.</p></div></div>
@@ -76,4 +76,4 @@ $keep=http_build_query(array_filter(['q'=>$q,'page'=>$page>1?$page:null]));
 </dialog>
 <?php endforeach;?>
 </main>
-<script src="js/record-dialogs.js?v=1" defer></script><script src="js/site-ui.js?v=3" defer></script></body></html>
+<script src="js/record-dialogs.js?v=1" defer></script><script src="js/site-ui.js?v=4" defer></script></body></html>

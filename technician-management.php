@@ -87,7 +87,7 @@ $techs = $conn->query(
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Technicians | Oh My Gracious</title>
-    <link rel="stylesheet" href="css/style.css?v=menu2">
+    <link rel="stylesheet" href="css/style.css?v=menu3">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
 <body>
 
@@ -252,6 +252,6 @@ $techs = $conn->query(
     </div>
 </main>
 
-<script src="js/site-ui.js?v=3" defer></script>
+<script src="js/site-ui.js?v=4" defer></script>
 </body>
 </html>

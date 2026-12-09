@@ -34,7 +34,7 @@ $cssVersion = @filemtime(__DIR__ . '/css/ar-tryon.css') ?: 1;
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="csrf-token" content="<?= h(csrfToken()) ?>">
   <title>AI AR Nail Try-On | Oh My Gracious</title>
-  <link rel="stylesheet" href="css/style.css?v=menu2">
+  <link rel="stylesheet" href="css/style.css?v=menu3">
   <link rel="stylesheet" href="css/ar-tryon.css?v=<?= (int)$cssVersion ?>">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
 <body>
@@ -243,5 +243,5 @@ $cssVersion = @filemtime(__DIR__ . '/css/ar-tryon.css') ?: 1;
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.all.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
 <script src="js/ar-3d-nails.js?v=<?= (int)$jsVersion ?>"></script>
-<script src="js/site-ui.js?v=3" defer></script></body>
+<script src="js/site-ui.js?v=4" defer></script></body>
 </html>

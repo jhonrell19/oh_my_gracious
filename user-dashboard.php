@@ -8,7 +8,7 @@ $s=$conn->prepare("SELECT COUNT(*) total FROM bookings WHERE user_id=? AND booki
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <title>Customer Dashboard | Oh My Gracious</title>
-        <link rel="stylesheet" href="css/style.css?v=menu2">
+        <link rel="stylesheet" href="css/style.css?v=menu3">
     <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
     <body>
         <?php require __DIR__.'/includes/customer-nav.php'; ?><main class="page-wrap narrow">
@@ -32,4 +32,4 @@ $s=$conn->prepare("SELECT COUNT(*) total FROM bookings WHERE user_id=? AND booki
 <li><a href="booking-history.php"><strong>Booking history</strong><span>Past and upcoming visits, payments and receipts.</span></a></li>
 <li><a href="account.php"><strong>My account</strong><span>Contact details, preferred technician, allergies and password.</span></a></li>
 </ul>
-</main><script src="js/site-ui.js?v=3" defer></script><script src="js/booking-notifications.js?v=2" defer></script></body></html>
+</main><script src="js/site-ui.js?v=4" defer></script><script src="js/booking-notifications.js?v=2" defer></script></body></html>

@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';require_once __DIR__.'/backend/csrf.php';requireCustomer();$uid=(int)$_SESSION['user_id'];$s=$conn->prepare('SELECT u.* FROM users u WHERE u.id=?');$s->bind_param('i',$uid);$s->execute();$user=$s->get_result()->fetch_assoc();$ids=$conn->prepare("SELECT provider FROM auth_identities WHERE user_id=? AND provider IN ('password','google') ORDER BY provider");$ids->bind_param('i',$uid);$ids->execute();$providers=array_column($ids->get_result()->fetch_all(MYSQLI_ASSOC),'provider');
 ?>
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Account | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=menu2"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head> <body class="account-page"><?php require __DIR__.'/includes/customer-nav.php'; ?><main class="page-wrap narrow">
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Account | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=menu3"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head> <body class="account-page"><?php require __DIR__.'/includes/customer-nav.php'; ?><main class="page-wrap narrow">
 <div class="page-heading"><div><h1>My account</h1><p>Your contact details and what the salon should know before your visit.</p></div></div>
 <?php $missingAllergies=trim((string)$user['allergy_notes'])==='';$missingPhone=empty($user['phone_number']);?>
 <?php if(isset($_GET['complete'])&&($missingAllergies||$missingPhone)):?><div class="alert warning">Before booking, add <?=$missingPhone&&$missingAllergies?'your mobile number and any allergies':($missingPhone?'your mobile number':'any allergies (enter N/A if none)')?>.</div><?php endif;?>
@@ -36,4 +36,4 @@ require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend
 <?php endif;?>
 <p class="list-note">Signed in with <?=h(implode(' and ',array_map(fn($p)=>$p==='google'?'Google':'email and password',$providers?:['password'])))?>.</p>
 </main>
-<script src="js/password-strength.js?v=1" defer></script><script src="js/site-ui.js?v=3" defer></script></body></html>
+<script src="js/password-strength.js?v=1" defer></script><script src="js/site-ui.js?v=4" defer></script></body></html>
