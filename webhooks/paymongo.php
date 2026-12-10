@@ -56,7 +56,9 @@ try {
     $s->bind_param('sssi', $method, $status, $e['payment_id'], $e['booking_id']); $s->execute();
     audit($conn, 'paymongo_payment_confirmed', 'booking', $e['booking_id'], ['payment_id'=>$e['payment_id'],'status'=>$status]);
     setSetting($conn,'payment_verified_delivery',json_encode(['fingerprint'=>hash('sha256',PAYMONGO_SECRET_KEY."\0".PAYMONGO_WEBHOOK_SECRET."\0".APP_URL),'received_at'=>date(DATE_ATOM)]));
-    $conn->commit(); respond(200, true);
+    $conn->commit();
+    if ($status === 'Paid') { require_once __DIR__ . '/../backend/receipt-notice.php'; sendPaymentReceiptNotice($conn, (int)$e['booking_id']); }
+    respond(200, true);
 } catch (Throwable $error) {
     try { $conn->rollback(); } catch (Throwable $ignored) {}
     error_log('PayMongo webhook reconciliation failed: '.$error->getMessage());
