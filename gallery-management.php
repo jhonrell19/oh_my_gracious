@@ -34,7 +34,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'&&$ready){
 $photos=$ready?$conn->query('SELECT id,title,caption,category,is_published,display_order,width,height,created_at FROM gallery_photos ORDER BY display_order,created_at DESC,id DESC')->fetch_all(MYSQLI_ASSOC):[];
 $isPub=fn($v)=>in_array($v,[true,1,'1','t','true'],true);
 ?>
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gallery | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=att1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body<?=$error!==''&&($_POST['action']??'')==='update'?' data-reopen="photo-'.(int)($_POST['photo_id']??0).'"':''?>>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gallery | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=bg3"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body<?=$error!==''&&($_POST['action']??'')==='update'?' data-reopen="photo-'.(int)($_POST['photo_id']??0).'"':''?>>
 <?php require __DIR__.'/includes/owner-nav.php';?>
 <main class="page-wrap">
 <div class="page-heading"><div><h1>Gallery</h1><p>Photos of finished work. Customers browse them for ideas and can pick one when they book.</p></div></div>

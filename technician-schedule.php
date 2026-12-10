@@ -39,7 +39,7 @@ if($me){
 $fmt=fn($t)=>date('g:i A',strtotime((string)$t));
 $weekdays=[1=>'Monday',2=>'Tuesday',3=>'Wednesday',4=>'Thursday',5=>'Friday',6=>'Saturday',7=>'Sunday'];
 ?>
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Schedule and leave | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=att1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Schedule and leave | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=bg3"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body>
 <?php require __DIR__.'/includes/technician-nav.php';?>
 <main class="page-wrap">
 <div class="page-heading"><div><h1>Schedule and leave</h1><p>Your working hours for the next three weeks. The front desk sets your hours and approves leave.</p></div></div>

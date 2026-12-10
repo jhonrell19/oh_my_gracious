@@ -1,6 +1,10 @@
 <?php
 require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';requireCustomer();$uid=(int)$_SESSION['user_id'];
-$s=$conn->prepare("SELECT COUNT(*) total FROM bookings WHERE user_id=? AND booking_date>=CURDATE() AND status IN ('Pending','Approved','Checked-in')");$s->bind_param('i',$uid);$s->execute();$upcoming=(int)$s->get_result()->fetch_assoc()['total'];$s=$conn->prepare('SELECT COUNT(*) total FROM saved_designs WHERE user_id=?');$s->bind_param('i',$uid);$s->execute();$designs=(int)$s->get_result()->fetch_assoc()['total'];$s=$conn->prepare("SELECT booking_date,booking_time,service_type,status FROM bookings WHERE user_id=? AND booking_date>=CURDATE() AND status IN ('Pending','Approved','Checked-in') ORDER BY booking_date,booking_time LIMIT 1");$s->bind_param('i',$uid);$s->execute();$next=$s->get_result()->fetch_assoc();
+$s=$conn->prepare("SELECT COUNT(*) total FROM bookings WHERE user_id=? AND booking_date>=CURDATE() AND status IN ('Pending','Approved','Checked-in')");$s->bind_param('i',$uid);$s->execute();$upcoming=(int)$s->get_result()->fetch_assoc()['total'];$s=$conn->prepare('SELECT COUNT(*) total FROM saved_designs WHERE user_id=?');$s->bind_param('i',$uid);$s->execute();$designs=(int)$s->get_result()->fetch_assoc()['total'];$s=$conn->prepare("SELECT b.id,b.booking_date,b.booking_time,b.service_type,b.status,(SELECT t.full_name FROM technician_assignments a JOIN technicians t ON t.id=a.technician_id WHERE a.booking_id=b.id LIMIT 1) technician FROM bookings b WHERE b.user_id=? AND b.booking_date>=CURDATE() AND b.status IN ('Pending','Approved','Checked-in') ORDER BY b.booking_date,b.booking_time LIMIT 1");$s->bind_param('i',$uid);$s->execute();$next=$s->get_result()->fetch_assoc();
+$shades=[['Rose Quartz','#d98a9b','Milky pink · cream finish'],['Classic Cherry','#c8102e','True red · glossy'],['Mocha Silk','#a8715a','Warm nude · cream finish'],['Sage','#9bb09a','Muted green · cream finish'],['Lilac','#c3aedb','Pale purple · shimmer'],['Ink','#1b1b22','Near-black · glossy']];
+$pick=$shades[(int)date('W')%count($shades)];
+$s=$conn->prepare("SELECT booking_date,service_type,status FROM bookings WHERE user_id=? AND (booking_date<CURDATE() OR status IN ('Completed','Cancelled','Rejected','No-show')) ORDER BY booking_date DESC,booking_time DESC LIMIT 3");$s->bind_param('i',$uid);$s->execute();$r=$s->get_result();$recent=[];while($row=$r->fetch_assoc())$recent[]=$row;
+$popular=[];if(!$next&&!$recent){$r=$conn->query("SELECT s.service_name,s.price,s.price_max,s.pricing_type,(SELECT COUNT(*) FROM bookings b WHERE b.service_type LIKE '%'||s.service_name||'%' AND b.booking_date>=CURRENT_DATE-90) n FROM services s WHERE s.status='active' AND s.booking_availability='available' ORDER BY n DESC,s.display_order LIMIT 4");while($row=$r->fetch_assoc())$popular[]=$row;}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -8,28 +12,44 @@ $s=$conn->prepare("SELECT COUNT(*) total FROM bookings WHERE user_id=? AND booki
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <title>Customer Dashboard | Oh My Gracious</title>
-        <link rel="stylesheet" href="css/style.css?v=att1">
+        <link rel="stylesheet" href="css/style.css?v=bg3">
+        <link rel="stylesheet" href="css/dashboard.css?v=14">
     <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
     <body>
-        <?php require __DIR__.'/includes/customer-nav.php'; ?><main class="page-wrap narrow">
-<div class="page-heading"><div><h1>Good day, <?=h(strtok((string)$_SESSION['full_name'],' '))?></h1><p>Your visits, nail ideas and account.</p></div></div>
-<section class="panel next-visit" aria-labelledby="nextVisitHeading">
-<?php if($next):?>
-<h2 id="nextVisitHeading">Your next visit</h2>
-<p class="next-visit-when"><?=h(date('l, F j',strtotime($next['booking_date'])))?> at <?=h(date('g:i A',strtotime($next['booking_time'])))?></p>
-<p class="next-visit-what"><?=h($next['service_type'])?> <?=statusPill($next['status'])?></p>
-<div class="button-row"><a class="btn primary" href="booking-history.php">View or pay</a><a class="btn ghost" href="booking.php">Book another visit</a></div>
-<?php if($upcoming>1):?><p class="muted"><?=$upcoming-1?> more upcoming <?=$upcoming-1===1?'visit':'visits'?> in your history.</p><?php endif;?>
+        <?php require __DIR__.'/includes/customer-nav.php'; ?><main class="page-wrap dash-page">
+<div class="page-heading"><div><h1>Hi, <?=h(strtok((string)$_SESSION['full_name'],' '))?></h1></div></div>
+<div class="dash-layout">
+<div class="dash-main">
+<section class="dash-hero" aria-labelledby="nextVisitHeading">
+<?php if($next):$tech=trim(strtok((string)($next['technician']??''),' '));?>
+<h2 id="nextVisitHeading"><?=h($next['service_type'])?><?=$tech!==''?' with '.h($tech):''?></h2>
+<p class="dash-hero-when"><?=h(date('l, M j',strtotime($next['booking_date'])))?> · <?=h(date('g:i A',strtotime($next['booking_time'])))?> <?=statusPill($next['status'])?></p>
+<div class="button-row"><a class="btn light" href="booking-history.php">View or pay</a><a class="btn outline-light" href="booking.php">Book another</a></div>
+<?php if($upcoming>1):?><p class="dash-hero-note">You have <?=$upcoming-1?> more <?=$upcoming-1===1?'visit':'visits'?> coming up.</p><?php endif;?>
 <?php else:?>
-<h2 id="nextVisitHeading">No visit booked yet</h2>
-<p>Choose your services and a time that suits you. The salon confirms your booking.</p>
-<div class="button-row"><a class="btn primary" href="booking.php">Book a visit</a></div>
+<h2 id="nextVisitHeading">First visit?</h2>
+<p class="dash-hero-when">Pick a service and a time, and we'll confirm it.</p>
+<div class="button-row"><a class="btn light" href="booking.php">Book a visit</a></div>
 <?php endif;?>
 </section>
-<ul class="link-list customer-links">
-<li><a href="ar-3d-nails.php"><strong>Try nail shades</strong><span>See colour, shape and finish on your own hand.</span></a></li>
-<li><a href="gallery.php"><strong>Our work</strong><span>Photos of finished sets to inspire your next look.</span></a></li>
-<li><a href="booking-history.php"><strong>Booking history</strong><span>Past and upcoming visits, payments and receipts.</span></a></li>
-<li><a href="account.php"><strong>My account</strong><span>Contact details, preferred technician, allergies and password.</span></a></li>
+
+<?php if($popular):?>
+<section class="dash-list" aria-labelledby="popularHeading"><h2 id="popularHeading">Popular at the salon</h2><ul>
+<?php foreach($popular as $sv):$pr='₱'.number_format((float)$sv['price']).($sv['price_max']?'–'.number_format((float)$sv['price_max']):'');?><li><span class="dash-list-name"><?=h($sv['service_name'])?></span><span class="dash-list-price"><?=$sv['pricing_type']==='fixed'||!$sv['price_max']?'':'from '?><?=h($pr)?></span></li><?php endforeach;?>
+</ul><a href="booking.php">See the full menu &rarr;</a></section>
+<?php endif;?>
+<ul class="dash-links">
+<li><a href="booking-history.php"><strong>Booking history</strong><em>Visits, payments and receipts</em></a></li>
+<li><a href="account.php"><strong>My account</strong><em>Contact details, allergies and password</em></a></li>
 </ul>
+</div>
+<aside class="dash-shade" style="--shade:<?=h($pick[1])?>" aria-labelledby="shadeHeading">
+  <p class="dash-shade-label">Shade of the week</p>
+  <div class="dash-shade-nail" aria-hidden="true"></div>
+  <h2 id="shadeHeading"><?=h($pick[0])?></h2>
+  <p><?=h($pick[2])?></p>
+  <ul class="dash-shade-rack" aria-hidden="true"><?php foreach($shades as $sh):?><li style="--shade:<?=h($sh[1])?>"<?=$sh[0]===$pick[0]?' class="on"':''?>></li><?php endforeach;?></ul>
+  <a class="btn primary" href="ar-3d-nails.php">Try it on your hand</a>
+</aside>
+</div>
 </main><script src="js/site-ui.js?v=5" defer></script><script src="js/booking-notifications.js?v=2" defer></script></body></html>
