@@ -30,3 +30,17 @@ function qrphFailure(Throwable $e,string $page): never {
     $msg=$e instanceof DomainException?$e->getMessage():'The action was not saved. The claim may already be reviewed, the reference reused, or the booking changed. Refresh and check.';
     redirectTo($page.'?error='.urlencode($msg));
 }
+
+/**
+ * Plain payment label for booking lists: [method, status].
+ * A customer's QR payment report is shown as sent/waiting instead of a bare "To Pay".
+ */
+function paymentDisplay(string $method, string $status, ?array $claim, bool $staff): array
+{
+    $m = $method === 'Cash' ? 'Pay at salon' : ($method === 'QRPH_VERIFIED' ? 'QR Ph' : $method);
+    if ($status === 'To Pay' && $claim) {
+        if ($claim['status'] === 'submitted') return ['QR Ph', $staff ? 'Paid by customer, to check' : 'Sent, waiting for salon check'];
+        if ($claim['status'] === 'rejected') return ['QR Ph', $staff ? 'Payment not found' : 'Payment not found, see note'];
+    }
+    return [$m, $status];
+}

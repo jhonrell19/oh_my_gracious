@@ -26,7 +26,7 @@ $agenda=facultyQuery($conn,"SELECT id,full_name,service_type,booking_time,status
 $awaiting=(int)metric($conn,"SELECT COUNT(*) total FROM bookings WHERE status='Pending' AND booking_date>=CURRENT_DATE");
 $jsonFlags=JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT;
 ?>
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Owner Dashboard | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=sms2"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body><?php require __DIR__.'/includes/owner-nav.php'; ?><main class="page-wrap">
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Owner Dashboard | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=pay3"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body><?php require __DIR__.'/includes/owner-nav.php'; ?><main class="page-wrap">
 <div class="page-heading"><div><h1>Today, <?=h(date('l, F j'))?></h1><p>Appointments, collections and the week ahead.</p></div><a class="btn secondary" href="owner-calendar.php">Open calendar</a></div>
 <ul class="at-a-glance" aria-label="Today at a glance">
 <li><b>₱<?=number_format((float)$today,2)?></b><span>collected today</span></li>
