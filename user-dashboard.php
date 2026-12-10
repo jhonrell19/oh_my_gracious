@@ -39,6 +39,7 @@ $popular=[];if(!$next&&!$recent){$r=$conn->query("SELECT s.service_name,s.price,
 </ul><a href="booking.php">See the full menu &rarr;</a></section>
 <?php endif;?>
 <ul class="dash-links">
+<li><a href="booking-history.php"><strong>Booking history</strong><em>Visits, payments and receipts</em></a></li>
 <li><a href="account.php"><strong>My account</strong><em>Contact details, allergies and password</em></a></li>
 </ul>
 </div>
