@@ -80,3 +80,5 @@ a.dash-card:hover .dash-tips li:nth-child(even){transform:translateY(-6px)}
 .dash-list-price{color:var(--muted);font-variant-numeric:tabular-nums}
 .dash-list>a{font-size:var(--step--1)}
 .dash-list+.dash-links{margin-top:24px}
+.dash-layout{align-items:center}.dash-shade{align-self:stretch}
+@media (min-width:901px){.page-wrap.dash-page{min-height:calc(100vh - 76px)!important;display:flex;flex-direction:column;justify-content:center;padding-top:24px;padding-bottom:48px}}
