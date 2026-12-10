@@ -3460,3 +3460,7 @@ table td input,table td select{min-height:38px}
 .status.s-on-lunch-break,.status.s-on-a-short-break{background:#eef0f6;border-color:#d4d9e6;color:#3d4766}.status.s-on-lunch-break::before,.status.s-on-a-short-break::before{background:#6673a0}
 .status.s-emergency-leave{background:#fbecec;border-color:#e8c3c3;color:#8f2f2f}.status.s-emergency-leave::before{background:#b23b3b}
 .status.s-long{background:#fbf1de;border-color:#ecd7ad;color:#6f4a0f}
+.status-reason{margin:6px 0 0;font-size:var(--step--1);color:var(--muted);max-width:28ch;line-height:1.4}
+.reject-alt{margin-top:12px;padding:12px;border:1px dashed var(--line);border-radius:var(--radius-control);background:#fff}
+.reject-alt p{margin:0 0 8px;font-size:.9375rem}
+.action-stack .btn.approve{color:#fff}
