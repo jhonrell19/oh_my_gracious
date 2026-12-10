@@ -1,0 +1,3 @@
+<header class="navbar"><a class="logo" href="technician-dashboard.php"><img src="assets/oh-my-gracious-logo.png" class="salon-logo-image" alt="" loading="eager"><span class="salon-brand-title">Oh My Gracious<small>Technician</small></span></a><nav aria-label="Technician navigation">
+<?php foreach(['technician-dashboard.php'=>'My appointments','technician-schedule.php'=>'Schedule and leave','staff-security.php'=>'Security'] as $url=>$label): ?><a href="<?=h($url)?>" <?=basename($_SERVER['SCRIPT_NAME'])===$url?'aria-current="page" class="active"':''?>><?=h($label)?></a><?php endforeach; ?>
+<a href="logout.php" class="logout-btn">Sign out</a></nav></header>

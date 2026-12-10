@@ -3405,3 +3405,44 @@ table td input,table td select{min-height:38px}
 .search-field::before{content:"";position:absolute;left:13px;top:50%;width:16px;height:16px;transform:translateY(-50%);pointer-events:none;z-index:1;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236e5f60' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='m11 11 3.5 3.5'/%3E%3C/svg%3E") center/contain no-repeat}
 @media (max-width:640px){.save-bar{position:sticky;bottom:0;z-index:3;margin:12px -14px -14px;padding:12px 14px;background:var(--surface);border-radius:0 0 12px 12px;box-shadow:0 -6px 12px rgba(46,31,36,.06)}}
 @media (max-width:640px){.page-heading>div:first-child{flex:0 0 auto!important}}
+
+/* ---- Technician pages ---- */
+.attendance-today{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.attendance-today h2{margin:0 0 6px;font-size:var(--step-0);color:var(--muted);font-weight:600}
+.att-line{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0;font-size:var(--step-1);font-weight:600}
+.att-line span:not(.status){font-size:var(--step-0);font-weight:500;color:var(--ink)}
+.attendance-today .muted{margin:6px 0 0;font-size:var(--step--1)}
+.att-actions .btn{min-width:140px;padding:12px 18px}
+.tech-day{margin-bottom:16px}
+.tech-day h2{display:flex;align-items:baseline;gap:10px;margin:0 0 4px}
+.tech-day h2 small{font-weight:500;color:var(--muted);font-size:var(--step--1)}
+.agenda-clickable{cursor:pointer;border-radius:var(--radius-control)}
+.agenda-clickable:hover{background:#fffdfb}
+.agenda-clickable:focus-visible{outline:2px solid var(--rose-dark);outline-offset:2px}
+.agenda .allergy-flag{display:block;font-size:var(--step--1);margin-top:2px}
+.detail-list{display:grid;gap:0;margin:0}
+.detail-list div{display:grid;grid-template-columns:9rem minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px solid var(--line-soft)}
+.detail-list dt{color:var(--muted);font-size:var(--step--1);font-weight:600}
+.detail-list dd{margin:0}
+.week-hours{width:100%;border-collapse:collapse}
+.week-hours th,.week-hours td{padding:6px 6px 6px 0;border:0;text-align:left;background:none!important}
+.week-hours thead th{font-size:var(--step--1);color:var(--muted);font-weight:600}
+.week-hours input[type=time]{width:100%;min-width:0;padding:7px 6px}
+.week-hours .check-row{display:flex;gap:8px;align-items:center;font-weight:550;white-space:nowrap}
+.week-hours tr:has(input[type=checkbox]:not(:checked)) input[type=time]{opacity:.45}
+.schedule-list .sched-row{display:grid;grid-template-columns:7.5rem minmax(0,1fr);gap:0 12px;padding:9px 6px;border-bottom:1px solid var(--line-soft)}
+.schedule-list li:last-child .sched-row{border-bottom:0}
+.schedule-list .sched-row[data-open-dialog]{cursor:pointer}
+.schedule-list .sched-row[data-open-dialog]:hover{background:#fffdfb}
+.inline-form{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0}
+.leave-actions input{width:12rem;padding:6px 8px}
+.leave-pending{border-left:4px solid #b07a1c;margin-bottom:20px}
+.leave-cols{margin-top:20px}
+.status.s-present{background:#e6f1ea;border-color:#c4dccd;color:#245a3f}.status.s-present::before{background:#2f7a52}
+.status.s-not-yet-checked-in,.status.s-scheduled{background:#fbf1de;border-color:#ecd7ad;color:#6f4a0f}.status.s-not-yet-checked-in::before,.status.s-scheduled::before{background:#b07a1c}
+.status.s-absent{background:#fbecec;border-color:#e8c3c3;color:#8f2f2f}.status.s-absent::before{background:#b23b3b}
+.status.s-on-leave,.status.s-day-off{background:#eef0f6;border-color:#d4d9e6;color:#3d4766}.status.s-on-leave::before,.status.s-day-off::before{background:#6673a0}
+.status.s-active{background:#e6f1ea;border-color:#c4dccd;color:#245a3f}.status.s-suspended{background:transparent;color:var(--muted)}
+@media (max-width:640px){.week-hours thead{display:none}.week-hours tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;padding:8px 0;border-bottom:1px solid var(--line-soft)}.week-hours tr th{grid-column:1/-1}.detail-list div{grid-template-columns:1fr;gap:2px}.leave-actions input{width:100%}}
+.week-hours,.week-hours tbody,.week-hours tr{background:transparent!important}
+.status.s-no-hours-set{background:transparent;color:var(--muted)}

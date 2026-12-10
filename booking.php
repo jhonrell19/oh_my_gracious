@@ -4,6 +4,7 @@ require_once __DIR__ . '/backend/db.php';
 require_once __DIR__ . '/backend/csrf.php';
 requireCustomer();
 require_once __DIR__.'/backend/late-policy.php';runLatePolicySweep($conn); // auto-cancel bookings past the late grace period
+require_once __DIR__.'/backend/technician-helper.php';runTechnicianSweep($conn); // fill schedules ahead and send technician reminders
 
 
 $_SESSION['booking_requests'] = array_slice($_SESSION['booking_requests'] ?? [], -20, null, true);
@@ -86,7 +87,7 @@ function servicePriceText(array $service): string
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Book Appointment | Oh My Gracious</title>
-    <link rel="stylesheet" href="css/style.css?v=ui5">
+    <link rel="stylesheet" href="css/style.css?v=tech1">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
 <body>
 <?php require __DIR__.'/includes/customer-nav.php'; ?>

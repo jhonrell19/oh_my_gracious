@@ -8,6 +8,7 @@ function isLoggedIn(): bool { return isset($_SESSION['user_id'], $_SESSION['role
 function isCustomer(): bool { return isLoggedIn() && $_SESSION['role'] === 'user'; }
 function isRegularAdmin(): bool { return isLoggedIn() && $_SESSION['role'] === 'admin'; }
 function isSuperAdmin(): bool { return isLoggedIn() && $_SESSION['role'] === 'super_admin'; }
+function isTechnician(): bool { return isLoggedIn() && $_SESSION['role'] === 'technician'; }
 
 function requireLogin(bool $allowMfaSetup = false): void
 {
@@ -22,7 +23,7 @@ function requireLogin(bool $allowMfaSetup = false): void
     }
     require_once __DIR__.'/security.php';
     $security=securityRow($conn,$id);
-    $staff=in_array($user['role'],['admin','super_admin'],true);
+    $staff=in_array($user['role'],['admin','super_admin','technician'],true);
     $idle=$staff?1800:7200; $absolute=$staff?28800:86400;
     if (!isset($_SESSION['signed_in_at'],$_SESSION['last_active_at'],$_SESSION['password_fingerprint'],$_SESSION['security_version'])
         || time()-(int)$_SESSION['last_active_at']>$idle || time()-(int)$_SESSION['signed_in_at']>$absolute
@@ -39,17 +40,24 @@ function requireLogin(bool $allowMfaSetup = false): void
 function requireCustomer(): void
 {
     requireLogin();
-    if (!isCustomer()) redirectTo(isSuperAdmin() ? 'super-admin-dashboard.php' : 'admin-dashboard.php');
+    if (!isCustomer()) redirectTo(roleRedirect((string)$_SESSION['role']));
 }
 
 function requireRegularAdmin(): void
 {
     requireLogin();
-    if (!isRegularAdmin()) redirectTo(isSuperAdmin() ? 'super-admin-dashboard.php' : 'user-dashboard.php');
+    if (!isRegularAdmin()) redirectTo(roleRedirect((string)$_SESSION['role']));
+}
+
+/** Technicians see only their own appointments, schedule and attendance. */
+function requireTechnician(): void
+{
+    requireLogin();
+    if (!isTechnician()) redirectTo(roleRedirect((string)$_SESSION['role']));
 }
 
 function requireSuperAdmin(): void
 {
     requireLogin();
-    if (!isSuperAdmin()) redirectTo(isRegularAdmin() ? 'admin-dashboard.php' : 'user-dashboard.php');
+    if (!isSuperAdmin()) redirectTo(roleRedirect((string)$_SESSION['role']));
 }

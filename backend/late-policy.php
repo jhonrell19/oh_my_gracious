@@ -63,6 +63,8 @@ function runLatePolicySweep(mysqli|PgMysqliConnection $conn, bool $force = false
                         'Booking #' . $id . ' was cancelled automatically because you were more than ' . $grace . ' minutes late.',
                         'booking-history.php');
                 }
+                require_once __DIR__ . '/technician-helper.php';
+                notifyTechnicianOfBooking($conn, $id, 'Appointment cancelled', bookingSummaryForTech($conn, $id) . ' was cancelled because the customer was ' . $grace . ' minutes late.');
                 $conn->commit();
                 $closed++;
             } catch (Throwable $e) {

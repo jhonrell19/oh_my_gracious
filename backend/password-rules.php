@@ -10,7 +10,7 @@ const OMG_PASSWORD_MAX = 72; // bcrypt only uses the first 72 bytes
 
 function passwordMinLengthForRole(?string $role): int
 {
-    return in_array($role, ['admin', 'super_admin'], true) ? OMG_PASSWORD_MIN_STAFF : OMG_PASSWORD_MIN_CUSTOMER;
+    return in_array($role, ['admin', 'super_admin', 'technician'], true) ? OMG_PASSWORD_MIN_STAFF : OMG_PASSWORD_MIN_CUSTOMER;
 }
 
 /** Keys of the rules the password fails: length, max, upper, lower, number, special. */

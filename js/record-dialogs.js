@@ -10,13 +10,13 @@
     const opener = e.target.closest('[data-open-dialog]');
     if (!opener) return;
     // A click on a link or control inside a row keeps its own behaviour.
-    if (opener.tagName === 'TR' && e.target.closest('a,button,input,select,textarea,label')) return;
+    if (opener.tagName !== 'BUTTON' && opener.tagName !== 'A' && e.target.closest('a,button,input,select,textarea,label')) return;
     open(opener.dataset.openDialog);
   });
   document.addEventListener('keydown', e => {
-    const row = e.target.closest?.('tr[data-open-dialog]');
+    const row = e.target.closest?.('tr[data-open-dialog],li[data-open-dialog]');
     if (row && (e.key === 'Enter' || e.key === ' ') && e.target === row) { e.preventDefault(); open(row.dataset.openDialog); }
   });
-  document.querySelectorAll('tr[data-open-dialog]').forEach(r => { r.tabIndex = 0; });
+  document.querySelectorAll('tr[data-open-dialog],li[data-open-dialog]').forEach(r => { r.tabIndex = 0; if (r.tagName === 'LI') r.setAttribute('role', 'button'); });
   if (document.body.dataset.reopen) open(document.body.dataset.reopen);
 })();

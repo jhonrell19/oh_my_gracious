@@ -42,6 +42,9 @@ function intervalsOverlap(int $start,int $end,int $otherStart,int $otherEnd): bo
 function technicianAvailable($conn,int $tech,string $date,string $time,int $duration,int $exclude=0): bool {
     $person=facultyQuery($conn,"SELECT id FROM technicians WHERE id=? AND status='active'",[$tech]);
     if(!$person)return false;
+    // Approved leave blocks the whole day, whatever the working hours say.
+    require_once __DIR__.'/technician-helper.php';
+    if(approvedLeaveOn($conn,$tech,$date))return false;
     $start=strtotime($date.' '.$time);$end=$start+max(60,$duration)*60;
     $windows=facultyQuery($conn,'SELECT start_time,end_time FROM technician_work_windows WHERE technician_id=? AND work_date=?',[$tech,$date]);
     $covered=false;
@@ -54,9 +57,17 @@ function technicianAvailable($conn,int $tech,string $date,string $time,int $dura
 /** Call within the booking transaction. All schedule writes take the same technician lock. */
 function assignTechnician($conn,int $bookingId,int $tech,string $date,string $time,int $duration): void {
     facultyQuery($conn,'SELECT id FROM technicians WHERE id=? FOR UPDATE',[$tech]);
+    $previous=assignedTechnician($conn,$bookingId);
     if(!technicianAvailable($conn,$tech,$date,$time,$duration,$bookingId))throw new RuntimeException('The technician is unavailable during this appointment. Choose another time or technician.');
     $s=$conn->prepare('INSERT INTO technician_assignments(booking_id,technician_id) VALUES (?,?) ON CONFLICT (booking_id) DO UPDATE SET technician_id=EXCLUDED.technician_id');
     $s->bind_param('ii',$bookingId,$tech);$s->execute();
+    if($previous!==$tech){
+        require_once __DIR__.'/technician-helper.php';
+        $summary=bookingSummaryForTech($conn,$bookingId);
+        notifyTechnicianOfBooking($conn,$bookingId,'New appointment assigned',$summary.'.',$tech);
+        if($previous>0)notifyTechnicianOfBooking($conn,$bookingId,'Appointment moved to another technician',$summary.' is no longer assigned to you.',$previous);
+        try{$r=$conn->prepare('DELETE FROM technician_reminders WHERE booking_id=?');$r->bind_param('i',$bookingId);$r->execute();}catch(Throwable $ignored){}
+    }
 }
 function assignedTechnician($conn,int $id): int {
     if(!facultyReady($conn))return 0;

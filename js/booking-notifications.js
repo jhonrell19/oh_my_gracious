@@ -112,7 +112,7 @@ button.innerHTML = `
           message.textContent = String(n.message || '');
           article.append(title,message);
           const target = String(n.link || '');
-          if (target === 'booking-history.php' || target === 'admin-bookings.php') {
+          if (target === 'booking-history.php' || target === 'admin-bookings.php' || target === 'technician-dashboard.php') {
             const link = document.createElement('a');
             link.href = target;
             link.textContent = 'Open booking';
