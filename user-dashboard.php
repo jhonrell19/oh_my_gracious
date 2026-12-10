@@ -13,7 +13,7 @@ $popular=[];if(!$recent){$r=$conn->query("SELECT s.service_name,s.price,s.price_
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <title>Customer Dashboard | Oh My Gracious</title>
         <link rel="stylesheet" href="css/style.css?v=bg3">
-        <link rel="stylesheet" href="css/dashboard.css?v=9">
+        <link rel="stylesheet" href="css/dashboard.css?v=10">
     <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
     <body>
         <?php require __DIR__.'/includes/customer-nav.php'; ?><main class="page-wrap dash-page">
@@ -33,9 +33,6 @@ $popular=[];if(!$recent){$r=$conn->query("SELECT s.service_name,s.price,s.price_
 <?php endif;?>
 </section>
 
-<ul class="dash-links">
-<li><a href="account.php"><strong>My account</strong><em>Contact details, allergies and password</em></a></li>
-</ul>
 <?php if($recent):?>
 <section class="dash-list" aria-labelledby="recentHeading"><h2 id="recentHeading">Recent visits</h2><ul>
 <?php foreach($recent as $v):?><li><span class="dash-list-date"><?=h(date('M j',strtotime($v['booking_date'])))?></span><span class="dash-list-name"><?=h($v['service_type'])?></span><?=statusPill($v['status'])?></li><?php endforeach;?>
@@ -45,6 +42,9 @@ $popular=[];if(!$recent){$r=$conn->query("SELECT s.service_name,s.price,s.price_
 <?php foreach($popular as $sv):$pr='₱'.number_format((float)$sv['price']).($sv['price_max']?'–'.number_format((float)$sv['price_max']):'');?><li><span class="dash-list-name"><?=h($sv['service_name'])?></span><span class="dash-list-price"><?=$sv['pricing_type']==='fixed'||!$sv['price_max']?'':'from '?><?=h($pr)?></span></li><?php endforeach;?>
 </ul><a href="booking.php">See the full menu &rarr;</a></section>
 <?php endif;?>
+<ul class="dash-links">
+<li><a href="account.php"><strong>My account</strong><em>Contact details, allergies and password</em></a></li>
+</ul>
 </div>
 <aside class="dash-shade" style="--shade:<?=h($pick[1])?>" aria-labelledby="shadeHeading">
   <p class="dash-shade-label">Shade of the week</p>
