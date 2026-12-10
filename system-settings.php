@@ -21,7 +21,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 }
 $salonName=getSetting($conn,'salon_name','Oh My Gracious');$days=getSetting($conn,'booking_days_ahead','90');$defaultCapacity=getSetting($conn,'default_slot_capacity','5');$cancelCutoff=getSetting($conn,'customer_cancel_cutoff_minutes','15');
 ?>
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Salon Settings | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=tech1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Salon Settings | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=tech2"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body>
 <?php require __DIR__.'/includes/owner-nav.php'; ?>
 <main class="page-wrap narrow"><div class="page-heading"><div><h1>Salon settings</h1><p>The scheduler reserves every consecutive hourly slot needed for service duration. Service bookings cannot cross an inactive or missing hour.</p></div></div>
 <?php if($message):?><div class="alert <?=$type?>"><?=h($message)?></div><?php endif;?>

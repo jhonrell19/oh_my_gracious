@@ -3446,3 +3446,17 @@ table td input,table td select{min-height:38px}
 @media (max-width:640px){.week-hours thead{display:none}.week-hours tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;padding:8px 0;border-bottom:1px solid var(--line-soft)}.week-hours tr th{grid-column:1/-1}.detail-list div{grid-template-columns:1fr;gap:2px}.leave-actions input{width:100%}}
 .week-hours,.week-hours tbody,.week-hours tr{background:transparent!important}
 .status.s-no-hours-set{background:transparent;color:var(--muted)}
+.att-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.att-actions .btn{min-width:0}
+.break-timer{margin:10px 0 0;font-weight:600;color:var(--rose-dark);width:100%}
+.break-plan{width:100%;margin:6px 0 0!important}
+.choice-list{border:0;padding:0;margin:0 0 12px;display:grid;gap:6px}
+.choice-list legend{font-weight:600;margin-bottom:6px}
+.choice-list .check-row{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:var(--radius-control);background:#fff;font-weight:500}
+.choice-list .check-row:has(input:checked){border-color:var(--rose-dark);background:var(--rose-soft)}
+.emergency-staff{margin:16px 0 0;padding:12px;border:1px solid #e8c3c3;border-radius:var(--radius-control);background:#fdf6f6}
+.emergency-staff summary{cursor:pointer;font-weight:600;color:#8f2f2f}
+.emergency-staff[open] summary{margin-bottom:10px}
+.status.s-on-lunch-break,.status.s-on-a-short-break{background:#eef0f6;border-color:#d4d9e6;color:#3d4766}.status.s-on-lunch-break::before,.status.s-on-a-short-break::before{background:#6673a0}
+.status.s-emergency-leave{background:#fbecec;border-color:#e8c3c3;color:#8f2f2f}.status.s-emergency-leave::before{background:#b23b3b}
+.status.s-long{background:#fbf1de;border-color:#ecd7ad;color:#6f4a0f}
