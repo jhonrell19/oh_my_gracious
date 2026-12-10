@@ -118,6 +118,11 @@ $duplicate->close();
 |--------------------------------------------------------------------------
 */
 
+// A new mobile number must be verified again.
+$reset = $conn->prepare('UPDATE users SET phone_verified_at=NULL WHERE id=? AND (phone_number IS NULL OR phone_number<>?)');
+$reset->bind_param('is', $userId, $phone);
+$reset->execute();
+
 $stmt = $conn->prepare(
     "UPDATE users
      SET

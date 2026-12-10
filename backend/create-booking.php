@@ -36,7 +36,7 @@ if (!validBookingDate($conn, $date)) {
 }
 
 $stmt = $conn->prepare(
-    'SELECT full_name,email,phone_number,allergy_notes
+    'SELECT full_name,email,phone_number,allergy_notes,phone_verified_at
      FROM users
      WHERE id=? AND role="user" AND account_status="active"'
 );
@@ -56,6 +56,10 @@ if (empty($profile['phone_number'])) {
     );
 }
 // The salon must know about allergies before any service ("N/A" when none).
+require_once __DIR__ . '/sms.php';
+if (phoneVerificationRequired($conn) && empty($profile['phone_verified_at'])) {
+    redirectTo('verify-phone.php?next=booking.php');
+}
 if (trim((string)($profile['allergy_notes'] ?? '')) === '') {
     redirectTo('account.php?complete=1&error=' . urlencode('Tell the salon about any allergies before booking. Enter N/A if you have none.'));
 }

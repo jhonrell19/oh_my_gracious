@@ -34,7 +34,7 @@ $cssVersion = @filemtime(__DIR__ . '/css/ar-tryon.css') ?: 1;
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="csrf-token" content="<?= h(csrfToken()) ?>">
   <title>AI AR Nail Try-On | Oh My Gracious</title>
-  <link rel="stylesheet" href="css/style.css?v=tech3">
+  <link rel="stylesheet" href="css/style.css?v=sms1">
   <link rel="stylesheet" href="css/ar-tryon.css?v=<?= (int)$cssVersion ?>">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
 <body>
