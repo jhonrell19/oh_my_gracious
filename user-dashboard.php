@@ -4,7 +4,7 @@ $s=$conn->prepare("SELECT COUNT(*) total FROM bookings WHERE user_id=? AND booki
 $shades=[['Rose Quartz','#d98a9b','Soft, milky pink. Goes with everything.'],['Classic Cherry','#c8102e','The red that never goes out of style.'],['Mocha Silk','#a8715a','Warm nude with a hint of cocoa.'],['Sage','#9bb09a','Calm, earthy green for short nails.'],['Lilac','#c3aedb','Pale purple with a cool sheen.'],['Ink','#1b1b22','Glossy near-black for a sharp look.']];
 $pick=$shades[(int)date('W')%count($shades)];
 $s=$conn->prepare("SELECT booking_date,service_type,status FROM bookings WHERE user_id=? AND (booking_date<CURDATE() OR status IN ('Completed','Cancelled','Rejected','No-show')) ORDER BY booking_date DESC,booking_time DESC LIMIT 3");$s->bind_param('i',$uid);$s->execute();$r=$s->get_result();$recent=[];while($row=$r->fetch_assoc())$recent[]=$row;
-$popular=[];if(!$recent){$r=$conn->query("SELECT s.service_name,s.price,s.price_max,s.pricing_type,(SELECT COUNT(*) FROM bookings b WHERE b.service_type LIKE '%'||s.service_name||'%' AND b.booking_date>=CURRENT_DATE-90) n FROM services s WHERE s.status='active' AND s.booking_availability='available' ORDER BY n DESC,s.display_order LIMIT 4");while($row=$r->fetch_assoc())$popular[]=$row;}
+$popular=[];if(!$next&&!$recent){$r=$conn->query("SELECT s.service_name,s.price,s.price_max,s.pricing_type,(SELECT COUNT(*) FROM bookings b WHERE b.service_type LIKE '%'||s.service_name||'%' AND b.booking_date>=CURRENT_DATE-90) n FROM services s WHERE s.status='active' AND s.booking_availability='available' ORDER BY n DESC,s.display_order LIMIT 4");while($row=$r->fetch_assoc())$popular[]=$row;}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -24,20 +24,16 @@ $popular=[];if(!$recent){$r=$conn->query("SELECT s.service_name,s.price,s.price_
 <?php if($next):$tech=trim(strtok((string)($next['technician']??''),' '));?>
 <h2 id="nextVisitHeading"><?=h($next['service_type'])?><?=$tech!==''?' with '.h($tech):''?></h2>
 <p class="dash-hero-when"><?=h(date('l, M j',strtotime($next['booking_date'])))?> · <?=h(date('g:i A',strtotime($next['booking_time'])))?> <?=statusPill($next['status'])?></p>
-<div class="button-row"><a class="btn light" href="booking-history.php">View or pay</a><a class="btn outline-light" href="booking.php">Book another</a><a class="btn outline-light" href="ar-3d-nails.php">Try nail shades</a></div>
+<div class="button-row"><a class="btn light" href="booking-history.php">View or pay</a><a class="btn outline-light" href="booking.php">Book another</a></div>
 <?php if($upcoming>1):?><p class="dash-hero-note">You have <?=$upcoming-1?> more <?=$upcoming-1===1?'visit':'visits'?> coming up.</p><?php endif;?>
 <?php else:?>
 <h2 id="nextVisitHeading">First visit?</h2>
 <p class="dash-hero-when">Pick a service and a time, and we'll confirm it.</p>
-<div class="button-row"><a class="btn light" href="booking.php">Book a visit</a><a class="btn outline-light" href="ar-3d-nails.php">Try nail shades</a></div>
+<div class="button-row"><a class="btn light" href="booking.php">Book a visit</a></div>
 <?php endif;?>
 </section>
 
-<?php if($recent):?>
-<section class="dash-list" aria-labelledby="recentHeading"><h2 id="recentHeading">Recent visits</h2><ul>
-<?php foreach($recent as $v):?><li><span class="dash-list-date"><?=h(date('M j',strtotime($v['booking_date'])))?></span><span class="dash-list-name"><?=h($v['service_type'])?></span><?=statusPill($v['status'])?></li><?php endforeach;?>
-</ul><a href="booking-history.php">All visits &rarr;</a></section>
-<?php elseif($popular):?>
+<?php if($popular):?>
 <section class="dash-list" aria-labelledby="popularHeading"><h2 id="popularHeading">Popular at the salon</h2><ul>
 <?php foreach($popular as $sv):$pr='₱'.number_format((float)$sv['price']).($sv['price_max']?'–'.number_format((float)$sv['price_max']):'');?><li><span class="dash-list-name"><?=h($sv['service_name'])?></span><span class="dash-list-price"><?=$sv['pricing_type']==='fixed'||!$sv['price_max']?'':'from '?><?=h($pr)?></span></li><?php endforeach;?>
 </ul><a href="booking.php">See the full menu &rarr;</a></section>
