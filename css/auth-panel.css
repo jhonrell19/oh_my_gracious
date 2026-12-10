@@ -1,0 +1,16 @@
+/* Sign-in left panel: salon photo under a plum tint, three quiet steps, polished tips. */
+body.auth-body .auth-shell>.auth-brand-panel{position:relative;isolation:isolate;overflow:hidden;display:flex!important;flex-direction:column;justify-content:space-between;gap:40px;
+  background:linear-gradient(180deg,rgba(84,38,54,.78) 0%,rgba(110,52,70,.84) 45%,rgba(72,30,45,.94) 100%),url("../assets/slides/cat-eye-nails.webp") center 60%/cover no-repeat!important}
+body.auth-body .auth-brand-panel .auth-panel-copy{display:grid;gap:18px}
+body.auth-body .auth-brand-panel .auth-kicker{margin:0;font-size:.72rem!important;letter-spacing:.22em;text-transform:uppercase;color:#f1d9de!important;font-weight:550}
+body.auth-body .auth-brand-panel h1{margin:0!important}
+.auth-steps{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:0;max-width:34ch}
+.auth-steps li{display:flex;align-items:baseline;gap:16px;padding:13px 0;border-top:1px solid rgba(255,255,255,.18);color:#fbeff1;font-size:var(--step-0)}
+.auth-steps li:last-child{border-bottom:1px solid rgba(255,255,255,.18)}
+.auth-steps span{min-width:2.2em;font-size:.7rem;letter-spacing:.12em;color:#e9c9cf;font-variant-numeric:tabular-nums}
+body.auth-body .auth-panel-foot{display:flex;align-items:end;justify-content:space-between;gap:20px;flex-wrap:wrap}
+body.auth-body .auth-panel-foot .muted-light{margin:0;letter-spacing:.04em}
+body.auth-body .auth-shade-rack{display:flex;gap:12px;margin:0;padding:0;list-style:none}
+body.auth-body .auth-shade-rack li{width:20px;height:34px;border-radius:50% 50% 46% 46% / 78% 78% 22% 22%;box-shadow:0 8px 10px -6px rgba(0,0,0,.45)!important;
+  background:radial-gradient(ellipse 28% 40% at 36% 38%,rgba(255,255,255,.6),rgba(255,255,255,0) 70%),linear-gradient(100deg,rgba(0,0,0,.16),transparent 28%,transparent 70%,rgba(0,0,0,.22)),var(--shade)!important}
+@media (max-width:900px){.auth-steps{display:none}body.auth-body .auth-shell>.auth-brand-panel{gap:20px}}
