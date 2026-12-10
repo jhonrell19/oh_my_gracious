@@ -3482,5 +3482,5 @@ table td input,table td select{min-height:38px}
 .att-actions .btn{min-height:44px;height:44px;padding:0 20px;font-size:.9375rem;line-height:1;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;margin:0}
 .two-col>.panel+.panel{margin-top:0}
 /* Site background: glossy nail-polish ridges, fixed behind content */
-body{background-color:#f3e4e3;background-image:url("../assets/polish-waves.svg");background-size:cover;background-position:center;background-attachment:fixed}
+body{background-color:#f1e7e2;background-image:linear-gradient(rgba(241,231,226,.72),rgba(241,231,226,.72)),url("../assets/polish-waves.svg");background-size:cover,cover;background-position:center,center;background-attachment:fixed,fixed}
 @media print{body{background:#fff}}

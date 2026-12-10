@@ -145,7 +145,7 @@ $techs = $conn->query(
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Technicians | Oh My Gracious</title>
-    <link rel="stylesheet" href="css/style.css?v=bg2">
+    <link rel="stylesheet" href="css/style.css?v=bg3">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
 <body<?=($type??'')==='error'&&in_array($_POST['action']??'',['create_login','reset_login','suspend_login','reactivate_login'],true)?' data-reopen="login-'.(int)($_POST['technician_id']??0).'"':''?>>
 

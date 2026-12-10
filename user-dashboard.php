@@ -8,7 +8,7 @@ $s=$conn->prepare("SELECT COUNT(*) total FROM bookings WHERE user_id=? AND booki
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <title>Customer Dashboard | Oh My Gracious</title>
-        <link rel="stylesheet" href="css/style.css?v=bg2">
+        <link rel="stylesheet" href="css/style.css?v=bg3">
         <link rel="stylesheet" href="css/dashboard.css?v=7">
     <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
     <body>
