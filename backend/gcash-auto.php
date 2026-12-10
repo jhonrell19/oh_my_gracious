@@ -45,10 +45,9 @@ function gcashTryMatch($conn,?int $inboundId=null,?int $claimId=null): ?int {
             $message=str_replace('Staff verified','The salon received',$message);
             facultyQuery($conn,'UPDATE gcash_inbound SET claim_id=? WHERE id=?',[(int)$c['id'],(int)$t['id']]);
             audit($conn,'qrph_auto_confirm','payment_claim',(int)$c['id'],['booking_id'=>$bid,'gcash_inbound_id'=>(int)$t['id'],'amount_cents'=>(int)$t['amount_cents']]);
-            createNotification($conn,(int)$b['user_id'],'Payment received',$message,'receipt.php?id='.$bid);
             notifyActiveStaff($conn,'QR Ph payment confirmed automatically','Booking #'.$bid.': GCash text Ref '.$t['reference'].' matched the customer report.','admin-bookings.php');
             $conn->commit();
-            if(function_exists('smsBookingCustomer'))smsBookingCustomer($conn,$bid,'Oh My Gracious: we received your payment for booking #'.$bid.'. Thank you!','payment_confirmed');
+            require_once __DIR__.'/receipt-notice.php';sendPaymentReceiptNotice($conn,$bid);
             return $bid;
         }}
         $conn->commit();

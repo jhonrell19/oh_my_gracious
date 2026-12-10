@@ -92,5 +92,7 @@ if (isset($techNotices[$action])) {
     require_once __DIR__ . '/technician-helper.php';
     notifyTechnicianOfBooking($conn, $id, $techNotices[$action], bookingSummaryForTech($conn, $id) . '.');
 }
-$conn->commit();redirectTo('admin-bookings.php?updated=1');
+$conn->commit();
+if($action==='mark_paid'){require_once __DIR__.'/receipt-notice.php';sendPaymentReceiptNotice($conn,$id);}
+redirectTo('admin-bookings.php?updated=1');
 }catch(Throwable $e){try{$conn->rollback();}catch(Throwable $ignored){}error_log('Booking action: '.$e->getMessage());redirectTo('admin-bookings.php?error='.urlencode(get_class($e)===RuntimeException::class?$e->getMessage():'The appointment could not be updated. Try again.'));}

@@ -35,7 +35,9 @@ try{
   $message='The QR Ph confirmation for booking #'.$bid.' was reversed. View the staff explanation and contact the salon before paying again.';
  }
  audit($conn,'qrph_'.$action,'payment_claim',$id,['booking_id'=>$bid,'amount_cents'=>$due]);
- createNotification($conn,(int)$b['user_id'],'QR Ph payment update',$message,'qrph-payment.php?id='.$bid);
- $conn->commit();redirectTo('qrph-review.php?saved=1');
+ if($action!=='confirm')createNotification($conn,(int)$b['user_id'],'QR Ph payment update',$message,'qrph-payment.php?id='.$bid);
+ $conn->commit();
+ if($action==='confirm'){require_once __DIR__.'/receipt-notice.php';sendPaymentReceiptNotice($conn,$bid);}
+ redirectTo('qrph-review.php?saved=1');
 }catch(Throwable $e){$conn->rollback();qrphFailure($e,'qrph-review.php');}
 function qrphReferenceText(string $note): string {return preg_replace('/[^A-Z0-9]/','',strtoupper($note));}
