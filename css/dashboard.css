@@ -69,3 +69,15 @@ a.dash-card:hover .dash-tips li:nth-child(even){transform:translateY(-6px)}
 .dash-shade-rack li{width:14px;height:24px;border-radius:50% 50% 46% 46% / 78% 78% 22% 22%;background:radial-gradient(ellipse 28% 40% at 36% 38%,rgba(255,255,255,.6),transparent 70%),var(--shade);opacity:.55;box-shadow:0 5px 6px -4px rgba(0,0,0,.4)}
 .dash-shade-rack li.on{opacity:1;transform:translateY(-4px)}
 @media (max-width:900px){.dash-layout{grid-template-columns:1fr}.dash-shade-nail{width:72px;height:126px}}
+.page-wrap.dash-page{max-width:1180px}
+.dash-layout{align-items:stretch}
+.dash-shade{display:flex;flex-direction:column;align-items:center;justify-content:center}
+.dash-list{margin-top:28px}
+.dash-list h2{margin:0 0 10px;font-size:var(--step-1)}
+.dash-list ul{list-style:none;margin:0 0 12px;padding:0;background:rgba(255,255,255,.55);border:1px solid var(--line);border-radius:var(--radius)}
+.dash-list li{display:flex;align-items:center;gap:14px;padding:12px 16px;border-top:1px solid var(--line)}
+.dash-list li:first-child{border-top:0}
+.dash-list-date{width:56px;color:var(--muted);font-size:var(--step--1);font-variant-numeric:tabular-nums}
+.dash-list-name{flex:1;min-width:0}
+.dash-list-price{color:var(--muted);font-variant-numeric:tabular-nums}
+.dash-list>a{font-size:var(--step--1)}
