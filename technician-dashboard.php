@@ -48,7 +48,7 @@ $appointments=$me?techRows($conn,"SELECT b.id,b.full_name,b.phone_number,b.servi
 $byDay=[];foreach($appointments as $a)$byDay[substr((string)$a['booking_date'],0,10)][]=$a;
 $fmt=fn($t)=>date('g:i A',strtotime((string)$t));
 ?>
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My appointments | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=sms2"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My appointments | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=pay3"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body>
 <?php require __DIR__.'/includes/technician-nav.php';?>
 <main class="page-wrap">
 <?php if(!$me):?>

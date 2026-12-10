@@ -30,3 +30,43 @@ function qrphFailure(Throwable $e,string $page): never {
     $msg=$e instanceof DomainException?$e->getMessage():'The action was not saved. The claim may already be reviewed, the reference reused, or the booking changed. Refresh and check.';
     redirectTo($page.'?error='.urlencode($msg));
 }
+
+/**
+ * Plain payment label for booking lists: [method, status].
+ * A customer's QR payment report is shown as sent/waiting instead of a bare "To Pay".
+ */
+function paymentDisplay(string $method, string $status, ?array $claim, bool $staff): array
+{
+    $m = $method === 'Cash' ? 'Pay at salon' : ($method === 'QRPH_VERIFIED' ? 'QR Ph' : $method);
+    if ($status === 'To Pay' && $claim) {
+        if ($claim['status'] === 'submitted') return ['QR Ph', $staff ? 'Paid by customer, to check' : 'Sent, waiting for salon check'];
+        if ($claim['status'] === 'rejected') return ['QR Ph', $staff ? 'Payment not found' : 'Payment not found, see note'];
+    }
+    return [$m, $status];
+}
+
+/**
+ * Marks a submitted QR Ph claim paid. Caller holds row locks on the booking, payment and claim
+ * inside a transaction. Used by staff review and by the GCash-text auto-confirm.
+ */
+function qrphApplyConfirm($conn,array $b,array $c,int $uid,string $role,string $note,string $provider,int $due): string {
+ $bid=(int)$b['id'];
+  facultyQuery($conn,"UPDATE payment_claim SET status='confirmed',reviewed_by=?,reviewed_role=?,reviewed_at=now(),review_note=?,provider_reference=? WHERE id=?",[$uid,$role,$note,$provider,$c['id']]);
+ facultyQuery($conn,"UPDATE payments SET status='Paid',method='QRPH_VERIFIED',gateway='qrph_staff',reference_number=?,paid_at=now(),verified_by=? WHERE booking_id=?",[$provider,$uid,$bid]);
+ facultyQuery($conn,"UPDATE bookings SET payment_status='Paid',payment_method='QRPH_VERIFIED',payment_reference=? WHERE id=?",[$provider,$bid]);
+ $total=(int)round((float)$b['amount']*100);
+ facultyQuery($conn,"INSERT INTO faculty_booking_terms(booking_id,total_centavos,deposit_centavos,payment_mode) VALUES(?,?,?,'live') ON CONFLICT(booking_id) DO UPDATE SET payment_mode='live'",[$bid,$total,$due]);
+ $message='Staff verified your QR Ph payment for booking #'.$bid.'. Your receipt is available.';
+ // Pay to confirm: the verified payment also confirms a booking still awaiting approval,
+ // unless the salon assigns technicians at approval time (then staff approve it as usual).
+ if($b['status']==='Pending'){
+  if(technicianSchedulingEnabled($conn)){
+   $message.=' The salon will confirm your technician and appointment shortly.';
+  }else{
+   facultyQuery($conn,"UPDATE bookings SET status='Approved',approved_by=? WHERE id=? AND status='Pending'",[$uid,$bid]);
+   audit($conn,'booking_approve','booking',$bid,['source'=>'qrph_payment_verified']);
+   $message='Staff verified your QR Ph payment and confirmed booking #'.$bid.'. Your receipt is available.';
+  }
+ }
+ return $message;
+}
