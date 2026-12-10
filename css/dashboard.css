@@ -50,3 +50,22 @@ a.dash-card:hover .dash-tips li:nth-child(even){transform:translateY(-6px)}
 .dash-hero-when{margin:8px 0 20px;color:#f3e4e6;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .dash-links a{grid-template-columns:minmax(0,220px) 1fr auto}
 @media (max-width:760px){.dash-links a{grid-template-columns:1fr auto}.dash-links em{grid-column:1;grid-row:2}}
+/* Layout: card + links on the left, shade of the week on the right (desktop) */
+.page-wrap.narrow:has(.dash-layout){max-width:1180px}
+.dash-layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:28px;align-items:start}
+.dash-main .dash-links{margin-bottom:0}
+.dash-shade{position:relative;overflow:hidden;background:#fbf6f3;border:1px solid var(--line);border-radius:calc(var(--radius) * 1.5);padding:28px 28px 30px;text-align:center}
+.dash-shade::before{content:"";position:absolute;inset:-30% -30% auto;height:70%;background:radial-gradient(closest-side,color-mix(in srgb,var(--shade) 26%,transparent),transparent);pointer-events:none}
+.dash-shade-label{position:relative;margin:0;color:var(--muted);font-size:var(--step--1)}
+.dash-shade-nail{position:relative;width:96px;height:168px;margin:22px auto 22px;border-radius:50% 50% 46% 46% / 78% 78% 22% 22%;
+  background:radial-gradient(ellipse 26% 38% at 36% 34%,rgba(255,255,255,.75),rgba(255,255,255,0) 70%),linear-gradient(100deg,rgba(0,0,0,.16),transparent 26%,transparent 72%,rgba(0,0,0,.24)),var(--shade);
+  box-shadow:0 26px 30px -18px color-mix(in srgb,var(--shade) 75%,#000),inset 0 -10px 14px -8px rgba(0,0,0,.25);
+  animation:nailFloat 6s ease-in-out infinite}
+@keyframes nailFloat{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-8px) rotate(3deg)}}
+@media (prefers-reduced-motion:reduce){.dash-shade-nail{animation:none;transform:rotate(-4deg)}}
+.dash-shade h2{position:relative;margin:0;font-size:var(--step-3);letter-spacing:-.01em}
+.dash-shade p:not(.dash-shade-label){position:relative;margin:6px auto 18px;color:var(--muted);max-width:28ch}
+.dash-shade-rack{display:flex;justify-content:center;gap:10px;list-style:none;margin:0 0 22px;padding:0}
+.dash-shade-rack li{width:14px;height:24px;border-radius:50% 50% 46% 46% / 78% 78% 22% 22%;background:radial-gradient(ellipse 28% 40% at 36% 38%,rgba(255,255,255,.6),transparent 70%),var(--shade);opacity:.55;box-shadow:0 5px 6px -4px rgba(0,0,0,.4)}
+.dash-shade-rack li.on{opacity:1;transform:translateY(-4px)}
+@media (max-width:900px){.dash-layout{grid-template-columns:1fr}.dash-shade-nail{width:72px;height:126px}}
