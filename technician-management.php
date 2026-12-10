@@ -137,7 +137,7 @@ $techs = $conn->query(
     <title>Technicians | Oh My Gracious</title>
     <link rel="stylesheet" href="css/style.css?v=tech1">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
-<body>
+<body<?=($type??'')==='error'&&in_array($_POST['action']??'',['create_login','reset_login','suspend_login','reactivate_login'],true)?' data-reopen="login-'.(int)($_POST['technician_id']??0).'"':''?>>
 
 <?php require __DIR__.'/includes/owner-nav.php'; ?>
 
@@ -167,7 +167,7 @@ $techs = $conn->query(
         <?php endforeach; ?></ul>
         <?php foreach ($loginRows as $lr): $lid=(int)$lr['id']; ?>
         <dialog class="record-dialog" id="login-<?=$lid?>" aria-labelledby="login-<?=$lid?>-t"><div class="record-head"><div><h2 id="login-<?=$lid?>-t"><?=h($lr['full_name'])?></h2><p class="muted"><?=$lr['user_id']?h($lr['email']):'Create a login for this technician.'?></p></div><button type="button" class="dialog-close" data-close-dialog aria-label="Close">×</button></div>
-        <form method="POST" class="record-form"><?=csrfInput()?><input type="hidden" name="technician_id" value="<?=$lid?>">
+        <form method="POST" class="record-form"><?=csrfInput()?><input type="hidden" name="technician_id" value="<?=$lid?>"><?php if(($type??'')==='error'&&(int)($_POST['technician_id']??0)===$lid):?><p class="alert error" role="alert"><?=h($message)?></p><?php endif;?>
         <div class="form-section">
         <?php if (!$lr['user_id']): ?>
             <div class="field"><label for="le<?=$lid?>">Email for signing in</label><input id="le<?=$lid?>" type="email" name="email" required autocomplete="off"></div>
