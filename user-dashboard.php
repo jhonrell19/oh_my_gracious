@@ -34,7 +34,6 @@ $popular=[];if(!$recent){$r=$conn->query("SELECT s.service_name,s.price,s.price_
 </section>
 
 <ul class="dash-links">
-<li><a href="booking-history.php"><strong>Booking history</strong><em>Visits, payments and receipts</em></a></li>
 <li><a href="account.php"><strong>My account</strong><em>Contact details, allergies and password</em></a></li>
 </ul>
 <?php if($recent):?>
