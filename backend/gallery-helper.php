@@ -77,7 +77,54 @@ function galleryCleanText(string $value, int $max): string
 function galleryPublished(mysqli|PgMysqliConnection $conn, ?int $limit = null): array
 {
     if (!galleryReady($conn)) return [];
+    galleryImportSeeds($conn);
     $sql = 'SELECT id,title,caption,category,width,height FROM gallery_photos WHERE is_published=true ORDER BY display_order,created_at DESC,id DESC';
     if ($limit !== null) $sql .= ' LIMIT ' . max(1, $limit);
     return $conn->query($sql)->fetch_all(MYSQLI_ASSOC);
+}
+
+/**
+ * One-time import of salon photos shipped in assets/gallery-seed/ (listed in manifest.json).
+ * Each file is imported once, ever: the import is recorded in audit_logs, so a photo the owner
+ * later deletes is not brought back. Uses the same processing as a staff upload.
+ */
+function galleryImportSeeds(mysqli|PgMysqliConnection $conn): void
+{
+    $dir = __DIR__ . '/../assets/gallery-seed';
+    $manifest = is_file($dir . '/manifest.json') ? json_decode((string)file_get_contents($dir . '/manifest.json'), true) : null;
+    if (!is_array($manifest) || !$manifest) return;
+    try {
+        $done = [];
+        $r = $conn->query("SELECT details FROM audit_logs WHERE action='gallery_seed_imported'");
+        while ($row = $r->fetch_assoc()) { $d = json_decode((string)$row['details'], true); if (!empty($d['file'])) $done[$d['file']] = true; }
+        $todo = array_values(array_filter($manifest, fn($m) => empty($done[$m['file'] ?? ''])));
+        if (!$todo) return;
+        $conn->begin_transaction();
+        $conn->query('SELECT pg_advisory_xact_lock(84112)'); // one importer at a time
+        $r = $conn->query("SELECT details FROM audit_logs WHERE action='gallery_seed_imported'");
+        $done = []; while ($row = $r->fetch_assoc()) { $d = json_decode((string)$row['details'], true); if (!empty($d['file'])) $done[$d['file']] = true; }
+        $owner = $conn->query("SELECT id FROM users WHERE role='super_admin' ORDER BY id LIMIT 1")->fetch_assoc();
+        $uid = $owner ? (int)$owner['id'] : null;
+        foreach ($todo as $m) {
+            $file = basename((string)($m['file'] ?? ''));
+            if ($file === '' || !empty($done[$file]) || !is_file("$dir/$file")) continue;
+            $src = @imagecreatefromstring((string)file_get_contents("$dir/$file"));
+            if (!$src) continue;
+            [$full, $w, $h] = galleryJpeg($src, GALLERY_MAX_SIDE, 84);
+            [$thumb] = galleryJpeg($src, GALLERY_THUMB_SIDE, 78);
+            imagedestroy($src);
+            $hash = hash('sha256', $full);
+            $title = galleryCleanText((string)($m['title'] ?? ''), 80);
+            $caption = galleryCleanText((string)($m['caption'] ?? ''), 240) ?: null;
+            $category = in_array($m['category'] ?? '', GALLERY_CATEGORIES, true) ? (string)$m['category'] : 'Nails';
+            $fh = bin2hex($full); $th = bin2hex($thumb);
+            $s = $conn->prepare("INSERT INTO gallery_photos(title,caption,category,image_bytes,thumb_bytes,width,height,sha256,uploaded_by) VALUES(?,?,?,decode(?,'hex'),decode(?,'hex'),?,?,?,?) RETURNING id");
+            $s->bind_param('sssssiisi', $title, $caption, $category, $fh, $th, $w, $h, $hash, $uid); $s->execute();
+            audit($conn, 'gallery_seed_imported', 'gallery_photo', (int)$conn->insert_id, ['file' => $file]);
+        }
+        $conn->commit();
+    } catch (Throwable $e) {
+        try { $conn->rollback(); } catch (Throwable) {}
+        error_log('Gallery seed import skipped (' . get_class($e) . ').');
+    }
 }

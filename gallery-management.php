@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';require_once __DIR__.'/backend/csrf.php';require_once __DIR__.'/backend/gallery-helper.php';requireSuperAdmin();
-$error='';$ready=galleryReady($conn);
+$error='';$ready=galleryReady($conn);if($ready)galleryImportSeeds($conn);
 if($_SERVER['REQUEST_METHOD']==='POST'&&$ready){
     verifyCsrf();$action=(string)($_POST['action']??'');$id=(int)($_POST['photo_id']??0);
     try{
