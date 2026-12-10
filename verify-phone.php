@@ -16,7 +16,7 @@ $masked=$u['phone_number']?preg_replace('/^(\+63)(\d{3})\d{4}(\d{3})$/','0$2 •
 $pending=!$sent&&$conn->query('SELECT 1')&&(function()use($conn,$uid){$q=$conn->prepare('SELECT expires_at FROM phone_verification_codes WHERE user_id=?');$q->bind_param('i',$uid);$q->execute();$r=$q->get_result()->fetch_assoc();return $r&&strtotime((string)$r['expires_at'])>time();})();
 $showCode=$sent||$pending;
 ?>
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Verify your mobile number | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=dash1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Verify your mobile number | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=bg1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body>
 <?php require __DIR__.'/includes/customer-nav.php';?>
 <main class="page-wrap narrow">
 <div class="page-heading"><div><h1>Verify your mobile number</h1><p>We text a 6-digit code so the salon can reach you about your appointments.</p></div></div>
