@@ -46,14 +46,6 @@ $s=$conn->prepare("SELECT COUNT(*) total FROM bookings WHERE user_id=? AND booki
 </section>
 </div>
 
-<section class="dash-work" aria-labelledby="workHeading">
-  <div class="dash-work-head"><h2 id="workHeading">Recent work</h2><a href="gallery.php">See all photos &rarr;</a></div>
-  <ul>
-    <?php foreach([['lash-wispy','Wispy lashes'],['cat-eye-nails','Cat-eye nails'],['nano-perfect','Nano Perfect'],['bob-balayage','Balayage bob']] as [$f,$c]):?>
-    <li><a href="gallery.php"><picture><source srcset="assets/slides/<?=$f?>.webp" type="image/webp"><img src="assets/slides/<?=$f?>.jpg" alt="<?=$c?>" loading="lazy" width="300" height="375"></picture><span><?=$c?></span></a></li>
-    <?php endforeach;?>
-  </ul>
-</section>
 
 <ul class="dash-links">
 <li><a href="booking-history.php"><span>01</span><strong>Booking history</strong><em>Past and upcoming visits, payments and receipts</em></a></li>
