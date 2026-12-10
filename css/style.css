@@ -3468,3 +3468,9 @@ table td input,table td select{min-height:38px}
 .code-input{font-size:1.5rem!important;letter-spacing:.35em;text-align:center;max-width:12rem;font-variant-numeric:tabular-nums}
 .link-button{background:none;border:0;padding:0;color:var(--rose-dark);font:inherit;text-decoration:underline;cursor:pointer}
 .resend-form p{margin:12px 0 0}
+/* Keep form columns top-aligned so a tall neighbour (password checker) never stretches an input. */
+.form-section .form-grid{align-items:start}
+.form-section .field{align-content:start}
+.security-code-step{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:0 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius-control);background:#fff}
+.security-code-step p{margin:0;flex:1 1 240px;font-size:.9375rem}
+.form-section-title-lg{font-size:var(--step-1);font-weight:650;margin:0 0 12px}
