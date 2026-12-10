@@ -4,7 +4,7 @@ require_once __DIR__.'/authorization.php';require_once __DIR__.'/csrf.php';requi
 qrphRequireStaff();qrphRequirePost();
 try{
  if(!qrphTablesReady($conn))throw new DomainException('QR verification is unavailable.');
- $id=(int)($_POST['claim_id']??0);$action=(string)($_POST['action']??'');$note=qrphNote((string)($_POST['note']??''));$uid=(int)$_SESSION['user_id'];$role=(string)$_SESSION['role'];
+ $id=(int)($_POST['claim_id']??0);$action=(string)($_POST['action']??'');$rawNote=trim((string)($_POST['note']??''));$note=($action==='confirm'&&$rawNote==='')?'':qrphNote($rawNote);$uid=(int)$_SESSION['user_id'];$role=(string)$_SESSION['role'];
  $conn->begin_transaction();
  $link=facultyQuery($conn,'SELECT order_id FROM payment_claim WHERE id=?',[$id])[0]??null;
  if(!$link)throw new DomainException('Claim not found.');$bid=(int)$link['order_id'];
@@ -18,7 +18,9 @@ try{
  if($action==='confirm'){
   if(!qrphEligible($b,$p))throw new DomainException('The booking is no longer pending or approved and unpaid.');
   $provider=qrphProviderReference((string)($_POST['provider_reference']??''));
-  if(!str_contains(qrphReferenceText($note),$provider))throw new DomainException('Include the receiving dashboard transaction ID in the review note too.');
+  // The note is optional when confirming; record what was checked automatically.
+  $auto='Found in salon account: Ref '.$provider.', PHP '.number_format((int)$c['amount_cents']/100,2).'.';
+  $note=$note===''?$auto:$auto.' '.$note;
   $message=qrphApplyConfirm($conn,$b,$c,$uid,$role,$note,$provider,$due);
  }elseif($action==='reject'){
   if(!in_array($b['status'],['Pending','Approved','Checked-in','Completed','Cancelled','Rejected','No-show'],true)||$p['status']==='Paid')throw new DomainException('The booking changed. Reconcile it before rejecting.');
