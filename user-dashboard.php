@@ -19,13 +19,13 @@ $s=$conn->prepare("SELECT COUNT(*) total FROM bookings WHERE user_id=? AND booki
 <p class="dash-kicker">Your next visit</p>
 <h2 id="nextVisitHeading"><?=h(date('l, F j',strtotime($next['booking_date'])))?> <span>at <?=h(date('g:i A',strtotime($next['booking_time'])))?></span></h2>
 <p class="dash-hero-what"><?=h($next['service_type'])?> <?=statusPill($next['status'])?></p>
-<div class="button-row"><a class="btn light" href="booking-history.php">View or pay</a><a class="btn outline-light" href="booking.php">Book another visit</a></div>
+<div class="button-row"><a class="btn light" href="booking-history.php">View or pay</a><a class="btn outline-light" href="booking.php">Book another visit</a><a class="btn outline-light" href="ar-3d-nails.php">Try nail shades</a></div>
 <?php if($upcoming>1):?><p class="dash-hero-note"><?=$upcoming-1?> more upcoming <?=$upcoming-1===1?'visit':'visits'?> in your history.</p><?php endif;?>
 <?php else:?>
 <p class="dash-kicker">No visit booked yet</p>
 <h2 id="nextVisitHeading">Time for a little treat?</h2>
 <p class="dash-hero-what">Choose your services and a time that suits you. The salon confirms your booking.</p>
-<div class="button-row"><a class="btn light" href="booking.php">Book a visit</a></div>
+<div class="button-row"><a class="btn light" href="booking.php">Book a visit</a><a class="btn outline-light" href="ar-3d-nails.php">Try nail shades</a></div>
 <?php endif;?>
 </section>
 
