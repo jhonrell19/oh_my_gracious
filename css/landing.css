@@ -92,6 +92,5 @@
 .reel-slide figcaption span{display:block;color:var(--ink);font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;margin-bottom:2px}
 .reel-progress{height:1px;background:var(--line);margin-top:22px;overflow:hidden}
 .reel-progress span{display:block;height:100%;width:16.66%;background:var(--ink);transition:transform .5s ease}
-.visit-map{display:block;width:100%;height:clamp(240px,32vw,360px);border:0;border-radius:var(--radius);margin-top:28px;filter:grayscale(.35) contrast(.95)}
 @media (max-width:640px){.reel-track{grid-auto-columns:78%}.reel-count{display:none}}
 @media (prefers-reduced-motion:reduce){.reel-track{scroll-behavior:auto}.reel-progress span{transition:none}}
