@@ -71,3 +71,27 @@
 }
 .home-nav a,.home-book{white-space:nowrap}
 @media (max-width:480px){.home-nav{padding:10px 4vw}.home-brand span{display:none}.home-nav .home-book{padding:10px 14px}}
+
+/* Recent work reel: quiet, photo-first */
+.home-reel{padding:clamp(40px,6vw,72px) 0;border-bottom:1px solid var(--line)}
+.reel-head{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:20px}
+.reel-head h2{font-size:var(--step-4);line-height:1.05;letter-spacing:-.02em;margin:0}
+.reel-controls{display:flex;align-items:center;gap:6px}
+.reel-count{font-size:var(--step--1);color:var(--muted);letter-spacing:.08em;margin-right:10px;font-variant-numeric:tabular-nums}
+.reel-count b{color:var(--ink);font-weight:600}
+.reel-btn{width:44px;height:44px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--ink);font-size:1.1rem;cursor:pointer;transition:background .2s,border-color .2s}
+.reel-btn:hover{background:var(--surface);border-color:var(--ink)}
+.reel-btn:focus-visible,.reel-track:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.reel-track{list-style:none;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:clamp(220px,28vw,340px);gap:clamp(12px,1.6vw,20px);overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none;overscroll-behavior-x:contain}
+.reel-track::-webkit-scrollbar{display:none}
+.reel-slide{scroll-snap-align:start}
+.reel-slide figure{margin:0}
+.reel-slide img{display:block;width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;border-radius:calc(var(--radius) * 1.5);background:var(--surface);filter:saturate(.92);transition:filter .4s}
+.reel-slide:hover img{filter:none}
+.reel-slide figcaption{margin-top:10px;font-size:var(--step--1);color:var(--muted);line-height:1.4}
+.reel-slide figcaption span{display:block;color:var(--ink);font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;margin-bottom:2px}
+.reel-progress{height:1px;background:var(--line);margin-top:22px;overflow:hidden}
+.reel-progress span{display:block;height:100%;width:16.66%;background:var(--ink);transition:transform .5s ease}
+.visit-map{display:block;width:100%;height:clamp(240px,32vw,360px);border:0;border-radius:var(--radius);margin-top:28px;filter:grayscale(.35) contrast(.95)}
+@media (max-width:640px){.reel-track{grid-auto-columns:78%}.reel-count{display:none}}
+@media (prefers-reduced-motion:reduce){.reel-track{scroll-behavior:auto}.reel-progress span{transition:none}}

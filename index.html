@@ -6,14 +6,14 @@
   <meta name="theme-color" content="#efe6dc">
   <meta name="description" content="Book your next salon visit and explore nail designs at Oh My Gracious Nail & Beauty Salon.">
   <title>Oh My Gracious | Nail &amp; Beauty Salon</title>
-  <link rel="stylesheet" href="css/style.css?v=sms2">
+  <link rel="stylesheet" href="css/style.css?v=pay3">
   <link rel="stylesheet" href="css/guest-preview.css">
-  <link rel="stylesheet" href="css/landing.css?v=menu1">
+  <link rel="stylesheet" href="css/landing.css?v=reel2">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
 <body data-ar-guest="yes" class="home">
 <header class="home-nav">
   <a class="home-brand" href="index.html"><img src="assets/oh-my-gracious-logo.png" alt="" width="64" height="48"><span>Oh My Gracious</span></a>
-  <nav aria-label="Main navigation"><a href="#menu">Menu</a><a href="gallery.php">Our work</a><a href="#try-on" class="js-open-trial">Try shades</a><a href="#visit">Visit us</a><a href="/login.html">Sign in</a></nav>
+  <nav aria-label="Main navigation"><a href="#work">Our work</a><a href="#menu">Menu</a><a href="#try-on" class="js-open-trial">Try shades</a><a href="#visit">Visit us</a><a href="/login.html">Sign in</a></nav>
   <a class="btn primary home-book" href="/login.html#register">Book a visit</a>
 </header>
 
@@ -28,6 +28,13 @@
     <p id="rackLabel">Six shades to try, no account needed</p>
     <ul class="shade-rack" aria-labelledby="rackLabel"><li><a href="#try-on" data-hero-shade="#d98a9b" style="--shade:#d98a9b"><span class="rack-tip" aria-hidden="true"></span><span class="rack-name">Rose Quartz</span></a></li><li><a href="#try-on" data-hero-shade="#c8102e" style="--shade:#c8102e"><span class="rack-tip" aria-hidden="true"></span><span class="rack-name">Classic Cherry</span></a></li><li><a href="#try-on" data-hero-shade="#a8715a" style="--shade:#a8715a"><span class="rack-tip" aria-hidden="true"></span><span class="rack-name">Mocha Silk</span></a></li><li><a href="#try-on" data-hero-shade="#9bb09a" style="--shade:#9bb09a"><span class="rack-tip" aria-hidden="true"></span><span class="rack-name">Sage</span></a></li><li><a href="#try-on" data-hero-shade="#c3aedb" style="--shade:#c3aedb"><span class="rack-tip" aria-hidden="true"></span><span class="rack-name">Lilac</span></a></li><li><a href="#try-on" data-hero-shade="#1b1b22" style="--shade:#1b1b22"><span class="rack-tip" aria-hidden="true"></span><span class="rack-name">Ink</span></a></li></ul>
   </div>
+</section>
+
+<section class="home-reel" id="work" aria-roledescription="carousel" aria-labelledby="reelTitle">
+  <div class="reel-head"><h2 id="reelTitle">Recent work</h2>
+    <div class="reel-controls"><span class="reel-count" aria-hidden="true"><b id="reelNow">01</b> / 06</span><button type="button" class="reel-btn" data-reel="prev" aria-label="Previous photo">&larr;</button><button type="button" class="reel-btn" data-reel="next" aria-label="Next photo">&rarr;</button></div></div>
+  <ul class="reel-track" id="reelTrack" tabindex="0"><li class="reel-slide" aria-roledescription="slide" aria-label="1 of 6"><figure><picture><source srcset="assets/slides/lash-hybrid.webp" type="image/webp"><img src="assets/slides/lash-hybrid.jpg" alt="Lash extensions: Hybrid style" width="1000" height="1000" loading="eager" decoding="async"></picture><figcaption><span>Lash extensions</span>Hybrid style</figcaption></figure></li><li class="reel-slide" aria-roledescription="slide" aria-label="2 of 6"><figure><picture><source srcset="assets/slides/lash-wispy.webp" type="image/webp"><img src="assets/slides/lash-wispy.jpg" alt="Lash extensions: Wispy volume" width="937" height="1250" loading="eager" decoding="async"></picture><figcaption><span>Lash extensions</span>Wispy volume</figcaption></figure></li><li class="reel-slide" aria-roledescription="slide" aria-label="3 of 6"><figure><picture><source srcset="assets/slides/nano-perfect.webp" type="image/webp"><img src="assets/slides/nano-perfect.jpg" alt="Hair treatment: Nano Perfect, before and after" width="703" height="1250" loading="lazy" decoding="async"></picture><figcaption><span>Hair treatment</span>Nano Perfect, before and after</figcaption></figure></li><li class="reel-slide" aria-roledescription="slide" aria-label="4 of 6"><figure><picture><source srcset="assets/slides/cat-eye-nails.webp" type="image/webp"><img src="assets/slides/cat-eye-nails.jpg" alt="Nails: Cat-eye gel shades" width="937" height="1250" loading="lazy" decoding="async"></picture><figcaption><span>Nails</span>Cat-eye gel shades</figcaption></figure></li><li class="reel-slide" aria-roledescription="slide" aria-label="5 of 6"><figure><picture><source srcset="assets/slides/head-spa.webp" type="image/webp"><img src="assets/slides/head-spa.jpg" alt="Head spa: Water therapy bed" width="937" height="1250" loading="lazy" decoding="async"></picture><figcaption><span>Head spa</span>Water therapy bed</figcaption></figure></li><li class="reel-slide" aria-roledescription="slide" aria-label="6 of 6"><figure><picture><source srcset="assets/slides/bob-balayage.webp" type="image/webp"><img src="assets/slides/bob-balayage.jpg" alt="Hair colour: Soft balayage bob" width="937" height="1250" loading="lazy" decoding="async"></picture><figcaption><span>Hair colour</span>Soft balayage bob</figcaption></figure></li></ul>
+  <div class="reel-progress" aria-hidden="true"><span id="reelBar"></span></div>
 </section>
 
 <section class="home-menu" id="menu" aria-labelledby="menuTitle">
@@ -46,11 +53,12 @@
 <section class="home-visit" id="visit" aria-labelledby="visitTitle">
   <h2 id="visitTitle">Visit us</h2>
   <dl class="visit-list">
-    <div><dt>Address</dt><dd>9027 Antero Soriano Street, Brgy. 4 Poblacion, Tanza, Cavite 4108<br><a href="https://www.google.com/maps/search/?api=1&amp;query=9027+Antero+Soriano+Street+Tanza+Cavite" target="_blank" rel="noopener noreferrer">Open in Google Maps</a></dd></div>
+    <div><dt>Address</dt><dd>9027 Antero Soriano Hwy, Brgy. 4 Poblacion, Tanza, Cavite 4108<br><a href="https://maps.app.goo.gl/FhUaK2oGCuxwSgKh6" target="_blank" rel="noopener noreferrer">Open in Google Maps</a></dd></div>
     <div><dt>Phone</dt><dd><a href="tel:+639628157801">0962 815 7801</a></dd></div>
     <div><dt>Email</dt><dd><a href="mailto:omg.beautyandwellness@gmail.com">omg.beautyandwellness@gmail.com</a></dd></div>
     <div><dt>Social</dt><dd><a href="https://www.facebook.com/omgbeautyloungeandwellness" target="_blank" rel="noopener noreferrer">Facebook</a> and <a href="https://www.tiktok.com/@oh.my.gracious" target="_blank" rel="noopener noreferrer">TikTok @oh.my.gracious</a></dd></div>
   </dl>
+  <iframe class="visit-map" title="Map to Oh My Gracious Beauty Lounge &amp; Wellness" src="https://www.google.com/maps?q=Oh+My+Gracious+Beauty+Lounge+%26+Wellness,+9027+Antero+Soriano+Hwy,+Tanza,+Cavite&amp;output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
 </section>
 </main>
 
@@ -87,4 +95,4 @@
 </section>
 
 <footer class="home-footer"><span>Oh My Gracious Beauty Lounge &amp; Wellness, Tanza, Cavite</span><a href="/login.html">Sign in</a></footer>
-<script src="js/guest-preview.js?v=2" defer></script><script src="js/home-menu.js?v=1" defer></script></body></html>
+<script src="js/guest-preview.js?v=2" defer></script><script src="js/home-menu.js?v=1" defer></script><script src="js/home-reel.js?v=2" defer></script></body></html>
