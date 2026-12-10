@@ -9,7 +9,7 @@ $s=$conn->prepare("SELECT COUNT(*) total FROM bookings WHERE user_id=? AND booki
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <title>Customer Dashboard | Oh My Gracious</title>
         <link rel="stylesheet" href="css/style.css?v=dash1">
-        <link rel="stylesheet" href="css/dashboard.css?v=2">
+        <link rel="stylesheet" href="css/dashboard.css?v=3">
     <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
     <body>
         <?php require __DIR__.'/includes/customer-nav.php'; ?><main class="page-wrap narrow">
@@ -29,22 +29,6 @@ $s=$conn->prepare("SELECT COUNT(*) total FROM bookings WHERE user_id=? AND booki
 <?php endif;?>
 </section>
 
-<div class="dash-grid">
-<a class="dash-card dash-try" href="ar-3d-nails.php">
-  <p class="dash-kicker">Try nail shades</p>
-  <ul class="dash-tips" aria-hidden="true"><li style="--shade:#d98a9b"></li><li style="--shade:#c8102e"></li><li style="--shade:#a8715a"></li><li style="--shade:#9bb09a"></li><li style="--shade:#c3aedb"></li><li style="--shade:#1b1b22"></li></ul>
-  <p>See colour, shape and finish on your own hand<?=$designs>0?' · '.$designs.' saved '.($designs===1?'look':'looks'):''?>.</p>
-  <span class="dash-arrow" aria-hidden="true">&rarr;</span>
-</a>
-<section class="dash-card dash-visit" aria-labelledby="visitHeading">
-  <p class="dash-kicker" id="visitHeading">Visit the salon</p>
-  <dl>
-    <div><dt>Hours</dt><dd>Mon–Sat, 10 AM–7 PM</dd></div>
-    <div><dt>Address</dt><dd>9027 Antero Soriano Hwy, Tanza, Cavite · <a href="https://maps.app.goo.gl/FhUaK2oGCuxwSgKh6" target="_blank" rel="noopener noreferrer">Map</a></dd></div>
-    <div><dt>Phone</dt><dd><a href="tel:+639628157801">0962 815 7801</a></dd></div>
-  </dl>
-</section>
-</div>
 
 
 <ul class="dash-links">

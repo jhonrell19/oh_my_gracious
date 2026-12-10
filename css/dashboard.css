@@ -1,6 +1,6 @@
 /* Customer dashboard */
 .dash-kicker{margin:0 0 10px;font-size:.72rem;letter-spacing:.2em;text-transform:uppercase;font-weight:600;color:var(--muted)}
-.dash-hero{position:relative;overflow:hidden;border-radius:calc(var(--radius) * 1.5);padding:clamp(28px,4.5vw,52px);color:#fff;margin-bottom:20px;
+.dash-hero{position:relative;overflow:hidden;border-radius:calc(var(--radius) * 1.5);padding:clamp(28px,4.5vw,52px);color:#fff;margin-bottom:32px;
   background:linear-gradient(100deg,rgba(72,30,45,.94) 0%,rgba(110,52,70,.82) 55%,rgba(110,52,70,.45) 100%),url("../assets/slides/head-spa.webp") center 40%/cover no-repeat}
 .dash-hero .dash-kicker{color:#f1d9de}
 .dash-hero h2{margin:0;font-size:clamp(var(--step-3),3.4vw,var(--step-5));line-height:1.06;letter-spacing:-.02em;color:#fff;max-width:18ch}
