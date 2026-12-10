@@ -4,7 +4,13 @@ $s=$conn->prepare("SELECT COUNT(*) total FROM bookings WHERE user_id=? AND booki
 $shades=[['Rose Quartz','#d98a9b','Milky pink · cream finish'],['Classic Cherry','#c8102e','True red · glossy'],['Mocha Silk','#a8715a','Warm nude · cream finish'],['Sage','#9bb09a','Muted green · cream finish'],['Lilac','#c3aedb','Pale purple · shimmer'],['Ink','#1b1b22','Near-black · glossy']];
 $pick=$shades[(int)date('W')%count($shades)];
 $s=$conn->prepare("SELECT booking_date,service_type,status FROM bookings WHERE user_id=? AND (booking_date<CURDATE() OR status IN ('Completed','Cancelled','Rejected','No-show')) ORDER BY booking_date DESC,booking_time DESC LIMIT 3");$s->bind_param('i',$uid);$s->execute();$r=$s->get_result();$recent=[];while($row=$r->fetch_assoc())$recent[]=$row;
-$popular=[];if(!$next){$r=$conn->query("SELECT s.service_name,s.price,s.price_max,s.pricing_type,(SELECT COUNT(*) FROM bookings b WHERE b.service_type LIKE '%'||s.service_name||'%' AND b.booking_date>=CURRENT_DATE-90) n FROM services s WHERE s.status='active' AND s.booking_availability='available' ORDER BY n DESC,s.display_order LIMIT 4");while($row=$r->fetch_assoc())$popular[]=$row;}
+$popular=[];if(!$next){
+ // Salon's featured services: Korean head spa and hair treatments. Prices come from the live menu (lowest size).
+ foreach(['Korean Head Spa','Aquatic Head Spa','Cysteine','Collagen'] as $base){
+  $q=$conn->prepare("SELECT MIN(price) lo,COUNT(*) n FROM services WHERE status='active' AND booking_availability='available' AND (service_name=? OR service_name LIKE ?)");$like=$base.' - %';$q->bind_param('ss',$base,$like);$q->execute();$row=$q->get_result()->fetch_assoc();
+  if($row&&(int)$row['n']>0)$popular[]=['service_name'=>$base.(in_array($base,['Cysteine','Collagen'],true)?' treatment':''),'price'=>$row['lo'],'price_max'=>(int)$row['n']>1?1:null,'pricing_type'=>(int)$row['n']>1?'range':'fixed'];
+ }
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -35,7 +41,7 @@ $popular=[];if(!$next){$r=$conn->query("SELECT s.service_name,s.price,s.price_ma
 
 <?php if($popular):?>
 <section class="dash-list" aria-labelledby="popularHeading"><h2 id="popularHeading">Popular at the salon</h2><ul>
-<?php foreach($popular as $sv):$pr='₱'.number_format((float)$sv['price']).($sv['price_max']?'–'.number_format((float)$sv['price_max']):'');?><li><span class="dash-list-name"><?=h($sv['service_name'])?></span><span class="dash-list-price"><?=$sv['pricing_type']==='fixed'||!$sv['price_max']?'':'from '?><?=h($pr)?></span></li><?php endforeach;?>
+<?php foreach($popular as $sv):$pr='₱'.number_format((float)$sv['price']);?><li><span class="dash-list-name"><?=h($sv['service_name'])?></span><span class="dash-list-price"><?=$sv['pricing_type']==='fixed'||!$sv['price_max']?'':'from '?><?=h($pr)?></span></li><?php endforeach;?>
 </ul><a href="booking.php">See the full menu &rarr;</a></section>
 <?php endif;?>
 <ul class="dash-links">
