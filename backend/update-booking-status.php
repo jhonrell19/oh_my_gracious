@@ -37,9 +37,14 @@ try{
     if(in_array($action,['reject','cancel'],true)&&$b['payment_status']==='Paid'){
         $conn->rollback();redirectTo('admin-bookings.php?error='.urlencode('Paid appointments cannot be rejected or cancelled until payment/refund handling is resolved.'));
     }
-    if($action==='assign'||($action==='approve'&&technicianSchedulingEnabled($conn))){
+    // Reason the customer sees when the salon rejects or cancels.
+    $reasonText=mb_substr(trim(preg_replace('/\s+/',' ',(string)($_POST['reason']??''))??''),0,300);
+    if($action==='reject'&&$reasonText==='')throw new RuntimeException('Choose or write a reason for rejecting. The customer will see it.');
+    // Approving assigns a technician when one is chosen (required only when technician scheduling is on).
+    $chosenTech=(int)($_POST['technician_id']??0);
+    if($action==='assign'||($action==='approve'&&(technicianSchedulingEnabled($conn)||$chosenTech>0))){
         if(!facultyReady($conn))throw new RuntimeException('Schedule setup is not available yet.');
-        $tech=(int)($_POST['technician_id']??0);
+        $tech=$chosenTech;
         if(!$tech)throw new RuntimeException('Select a technician before approval.');
         assignTechnician($conn,$id,$tech,$b['booking_date'],$b['booking_time'],max(60,(int)$b['total_duration_minutes']));
     }
@@ -56,12 +61,13 @@ try{
     $u->execute();$changed=$u->affected_rows>0;
     if(!$changed){$conn->rollback();redirectTo('admin-bookings.php?error='.urlencode('That action is not valid for the booking\'s current status.'));}
     if($release)releaseBookingCapacity($conn,$id);
+    if(in_array($action,['reject','cancel'],true)&&$reasonText!==''){try{$r=$conn->prepare('UPDATE bookings SET status_reason=? WHERE id=?');$r->bind_param('si',$reasonText,$id);$r->execute();}catch(Throwable $ignored){}}
     if(in_array($action,['reject','cancel','no_show'],true)){$p=$conn->prepare("UPDATE payments SET status=CASE WHEN status='Paid' THEN status ELSE 'Cancelled' END WHERE booking_id=?");$p->bind_param('i',$id);$p->execute();if($b['payment_status']!=='Paid'){$q=$conn->prepare("UPDATE bookings SET payment_status='Cancelled' WHERE id=?");$q->bind_param('i',$id);$q->execute();}}
     if($action==='mark_paid'){$p=$conn->prepare("UPDATE payments SET status='Paid',paid_at=NOW(),verified_by=? WHERE booking_id=?");$p->bind_param('ii',$uid,$id);$p->execute();}
-    audit($conn,'booking_'.$action,'booking',$id);$notices = [
+    audit($conn,'booking_'.$action,'booking',$id,$reasonText!==''?['reason'=>$reasonText]:[]);$notices = [
     'approve' => ['Booking approved', 'Your booking #' . $id . ' was approved.'],
-    'reject' => ['Booking rejected', 'Your booking #' . $id . ' was rejected.'],
-    'cancel' => ['Booking cancelled', 'Your booking #' . $id . ' was cancelled.'],
+    'reject' => ['Booking not accepted', 'Your booking #' . $id . ' could not be accepted. Reason: ' . $reasonText . ' You can book another time from your dashboard.'],
+    'cancel' => ['Booking cancelled', 'Your booking #' . $id . ' was cancelled by the salon.' . ($reasonText !== '' ? ' Reason: ' . $reasonText : '')],
     'no_show' => ['Missed appointment', 'Booking #' . $id . ' was marked as no-show.'],
     'check_in' => ['Checked in', 'You have been checked in for booking #' . $id . '.'],
     'complete' => ['Booking completed', 'Your booking #' . $id . ' is completed.'],
