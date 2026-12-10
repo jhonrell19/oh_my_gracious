@@ -3477,3 +3477,6 @@ table td input,table td select{min-height:38px}
 .status.s-paid-by-customer-to-check,.status.s-sent-waiting-for-salon-check{color:var(--warn-text)}
 .status.s-paid-by-customer-to-check::before,.status.s-sent-waiting-for-salon-check::before{background:var(--warn)}
 .status.s-payment-not-found,.status.s-payment-not-found-see-note{color:var(--danger,#9b2c2c)}
+/* Attendance buttons: one size for every action */
+.att-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.att-actions .btn{min-height:44px;height:44px;padding:0 20px;font-size:.9375rem;line-height:1;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;margin:0}
