@@ -21,5 +21,8 @@ try{
  $row=facultyQuery($conn,"INSERT INTO payment_claim(order_id,reference_number,amount_cents,submitted_by,reported_paid_at,qr_sha256) VALUES(?,?,?,?,?,?) RETURNING id",[$id,$ref,paymentChargeCentavos($due),$uid,$time->format(DATE_ATOM),$qr['sha256']]);
  audit($conn,'qrph_claim_submitted','payment_claim',(int)$row[0]['id'],['booking_id'=>$id,'amount_cents'=>paymentChargeCentavos($due)]);
  notifyActiveStaff($conn,'QR Ph payment to check','Booking #'.$id.' has a payment report awaiting verification.','qrph-review.php');
- $conn->commit();redirectTo('qrph-payment.php?id='.$id);
+ $conn->commit();
+ require_once __DIR__.'/gcash-auto.php';
+ gcashTryMatch($conn,null,(int)$row[0]['id']); // the salon's GCash text may already be here
+ redirectTo('qrph-payment.php?id='.$id);
 }catch(Throwable $e){$conn->rollback();qrphFailure($e,'booking-history.php');}
