@@ -119,6 +119,7 @@ function weeklyPattern(mysqli|PgMysqliConnection $conn, int $tech): array
 function saveWeeklyPattern(mysqli|PgMysqliConnection $conn, int $tech, array $pattern): void
 {
     foreach ($pattern as $day => $periods) if (periodsOverlap($periods)) throw new DomainException('Working periods on the same day must not overlap.');
+    $breaks = breakRules($conn, $tech);
     $today = date('Y-m-d');
     $manual = array_column(techRows($conn, "SELECT work_date FROM technician_schedule_days WHERE technician_id=? AND source='manual' AND work_date>=?", [$tech, $today]), 'work_date');
     $manual = array_flip(array_map(fn($d) => substr((string)$d, 0, 10), $manual));
@@ -126,9 +127,9 @@ function saveWeeklyPattern(mysqli|PgMysqliConnection $conn, int $tech, array $pa
     for ($i = 0; $i <= OMG_SCHEDULE_DAYS_AHEAD; $i++) {
         $date = date('Y-m-d', strtotime("+$i days", strtotime($today)));
         if (isset($manual[$date])) continue;
-        if (appointmentsOutside($conn, $tech, $date, $pattern[isoWeekday($date)] ?? [])) $conflicts[] = date('M j', strtotime($date));
+        if (appointmentsOutside($conn, $tech, $date, applyBreaks($pattern[isoWeekday($date)] ?? [], $breaks))) $conflicts[] = date('M j', strtotime($date));
     }
-    if ($conflicts) throw new DomainException('These hours would leave booked appointments outside working time on ' . implode(', ', array_slice($conflicts, 0, 5)) . (count($conflicts) > 5 ? ' and more' : '') . '. Reassign or reschedule them first, or edit those days one by one.');
+    if ($conflicts) throw new DomainException('These hours or breaks would leave booked appointments outside working time on ' . implode(', ', array_slice($conflicts, 0, 5)) . (count($conflicts) > 5 ? ' and more' : '') . '. Reassign or reschedule them first, or edit those days one by one.');
     $d = $conn->prepare('DELETE FROM technician_weekly_hours WHERE technician_id=?'); $d->bind_param('i', $tech); $d->execute();
     foreach ($pattern as $day => $periods) foreach ($periods as [$start, $end]) {
         $s = $conn->prepare('INSERT INTO technician_weekly_hours(technician_id,weekday,start_time,end_time) VALUES (?,?,?,?)');
@@ -136,7 +137,7 @@ function saveWeeklyPattern(mysqli|PgMysqliConnection $conn, int $tech, array $pa
     }
     for ($i = 0; $i <= OMG_SCHEDULE_DAYS_AHEAD; $i++) {
         $date = date('Y-m-d', strtotime("+$i days", strtotime($today)));
-        if (!isset($manual[$date])) setTechnicianDay($conn, $tech, $date, $pattern[isoWeekday($date)] ?? [], 'pattern');
+        if (!isset($manual[$date])) setTechnicianDay($conn, $tech, $date, applyBreaks($pattern[isoWeekday($date)] ?? [], $breaks), 'pattern');
     }
 }
 
@@ -148,10 +149,11 @@ function extendTechnicianSchedules(mysqli|PgMysqliConnection $conn): void
     foreach ($techs as $t) {
         $tech = (int)$t['technician_id'];
         $pattern = weeklyPattern($conn, $tech);
+        $breaks = breakRules($conn, $tech);
         $known = array_flip(array_map(fn($r) => substr((string)$r['work_date'], 0, 10), techRows($conn, 'SELECT work_date FROM technician_schedule_days WHERE technician_id=? AND work_date>=?', [$tech, $today])));
         for ($i = 0; $i <= OMG_SCHEDULE_DAYS_AHEAD; $i++) {
             $date = date('Y-m-d', strtotime("+$i days", strtotime($today)));
-            if (!isset($known[$date])) setTechnicianDay($conn, $tech, $date, $pattern[isoWeekday($date)] ?? [], 'pattern');
+            if (!isset($known[$date])) setTechnicianDay($conn, $tech, $date, applyBreaks($pattern[isoWeekday($date)] ?? [], $breaks), 'pattern');
         }
     }
 }
@@ -162,10 +164,12 @@ function workPeriods(mysqli|PgMysqliConnection $conn, int $tech, string $date): 
         techRows($conn, 'SELECT start_time,end_time FROM technician_work_windows WHERE technician_id=? AND work_date=? ORDER BY start_time', [$tech, $date]));
 }
 
+/** Approved leave that covers the whole day (partial emergency leave does not count here). */
 function approvedLeaveOn(mysqli|PgMysqliConnection $conn, int $tech, string $date): ?array
 {
     if (!technicianFeaturesReady($conn)) return null;
-    return techRows($conn, "SELECT * FROM technician_leave WHERE technician_id=? AND status='approved' AND start_date<=? AND end_date>=? LIMIT 1", [$tech, $date, $date])[0] ?? null;
+    foreach (leaveBlocksOn($conn, $tech, $date) as [$f, $t]) if ($f === 0 && $t === 1440) return ['whole_day' => true];
+    return null;
 }
 
 /**
@@ -193,6 +197,15 @@ function attendanceStatus(mysqli|PgMysqliConnection $conn, int $tech, string $da
     $record = techRows($conn, 'SELECT * FROM technician_attendance WHERE technician_id=? AND work_date=?', [$tech, $date])[0] ?? null;
     $status = attendanceStatusFor($date, workPeriods($conn, $tech, $date), $record, approvedLeaveOn($conn, $tech, $date) !== null, $now);
     $status['record'] = $record;
+    if ($date === date('Y-m-d', $now) && technicianBreaksReady($conn)) {
+        $nowMin = hm2min(date('H:i', $now));
+        foreach (leaveBlocksOn($conn, $tech, $date) as [$f, $t]) {
+            if ($nowMin >= $f && $nowMin < $t && !($f === 0 && $t === 1440)) { $status['code'] = 'emergency'; $status['label'] = 'Emergency leave'; $status['until'] = $t < 1440 ? min2hm($t) : null; }
+        }
+        if ($status['code'] === 'present' && ($open = openBreak($conn, $tech))) {
+            $status['code'] = 'on_break'; $status['label'] = $open['kind'] === 'lunch' ? 'On lunch break' : 'On a short break'; $status['break'] = $open;
+        }
+    }
     return $status;
 }
 
@@ -262,4 +275,191 @@ function runTechnicianSweep(mysqli|PgMysqliConnection $conn, bool $force = false
     } catch (Throwable $e) {
         error_log('Technician sweep failed: ' . $e->getMessage());
     }
+}
+
+/* ======================================================================
+ * Breaks and emergency leave
+ * ====================================================================== */
+
+const OMG_SHORT_BREAK_MINUTES = 15;
+const OMG_EMERGENCY_DURATIONS = ['30m' => '30 minutes', '1h' => '1 hour', '2h' => '2 hours', 'rest' => 'Rest of today', 'days2' => 'Today and tomorrow', 'days3' => '3 days'];
+
+function hm2min(string $hm): int { [$h, $m] = array_map('intval', explode(':', substr($hm, 0, 5))); return $h * 60 + $m; }
+function min2hm(int $min): string { $min = max(0, min(1439, $min)); return sprintf('%02d:%02d', intdiv($min, 60), $min % 60); }
+
+/**
+ * Pure: remove break intervals from working periods.
+ * $periods [["09:00","18:00"],...]; $breaks [["kind"=>..,"start"=>"13:00","minutes"=>60],...].
+ * A break outside working time changes nothing; pieces shorter than 1 minute are dropped.
+ */
+function applyBreaks(array $periods, array $breaks): array
+{
+    $out = array_map(fn($p) => [hm2min($p[0]), hm2min($p[1])], $periods);
+    foreach ($breaks as $b) {
+        $bs = hm2min((string)$b['start']); $be = $bs + (int)$b['minutes'];
+        $next = [];
+        foreach ($out as [$s, $e]) {
+            if ($be <= $s || $bs >= $e) { $next[] = [$s, $e]; continue; }
+            if ($bs > $s) $next[] = [$s, $bs];
+            if ($be < $e) $next[] = [$be, $e];
+        }
+        $out = $next;
+    }
+    usort($out, fn($a, $b) => $a[0] <=> $b[0]);
+    return array_values(array_map(fn($p) => [min2hm($p[0]), min2hm($p[1])], array_filter($out, fn($p) => $p[1] - $p[0] >= 1)));
+}
+
+function breakRules(mysqli|PgMysqliConnection $conn, int $tech): array
+{
+    if (!technicianBreaksReady($conn)) return [];
+    return array_map(fn($r) => ['kind' => $r['kind'], 'start' => substr((string)$r['start_time'], 0, 5), 'minutes' => (int)$r['minutes']],
+        techRows($conn, 'SELECT kind,start_time,minutes FROM technician_breaks WHERE technician_id=? ORDER BY start_time', [$tech]));
+}
+
+function technicianBreaksReady(mysqli|PgMysqliConnection $conn): bool
+{
+    static $ready = null;
+    if ($ready !== null) return $ready;
+    try { $conn->query('SELECT 1 FROM technician_break_log LIMIT 1'); $ready = true; } catch (Throwable $e) { $ready = false; }
+    return $ready;
+}
+
+/** Replace a technician's scheduled breaks. */
+function saveBreakRules(mysqli|PgMysqliConnection $conn, int $tech, array $breaks): void
+{
+    $d = $conn->prepare('DELETE FROM technician_breaks WHERE technician_id=?'); $d->bind_param('i', $tech); $d->execute();
+    foreach ($breaks as $b) {
+        $s = $conn->prepare('INSERT INTO technician_breaks(technician_id,kind,start_time,minutes) VALUES (?,?,?,?)');
+        $kind = $b['kind']; $start = $b['start']; $min = (int)$b['minutes'];
+        $s->bind_param('issi', $tech, $kind, $start, $min); $s->execute();
+    }
+}
+
+/**
+ * Approved leave on a date as blocked minute ranges [[from,to],...] (0..1440).
+ * Emergency leave can start or end part-way through a day.
+ */
+function leaveBlocksOn(mysqli|PgMysqliConnection $conn, int $tech, string $date): array
+{
+    if (!technicianFeaturesReady($conn)) return [];
+    $hasTimes = technicianBreaksReady($conn);
+    $cols = $hasTimes ? 'start_date,end_date,start_time,end_time' : 'start_date,end_date';
+    $out = [];
+    foreach (techRows($conn, "SELECT $cols FROM technician_leave WHERE technician_id=? AND status='approved' AND start_date<=? AND end_date>=?", [$tech, $date, $date]) as $l) {
+        $from = ($hasTimes && $l['start_time'] !== null && substr((string)$l['start_date'], 0, 10) === $date) ? hm2min((string)$l['start_time']) : 0;
+        $to = ($hasTimes && $l['end_time'] !== null && substr((string)$l['end_date'], 0, 10) === $date) ? hm2min((string)$l['end_time']) : 1440;
+        if ($to > $from) $out[] = [$from, $to];
+    }
+    return $out;
+}
+
+/** True when approved leave blocks any part of [$startMin,$endMin) on $date. */
+function leaveOverlaps(mysqli|PgMysqliConnection $conn, int $tech, string $date, int $startMin, int $endMin): bool
+{
+    foreach (leaveBlocksOn($conn, $tech, $date) as [$f, $t]) if ($startMin < $t && $endMin > $f) return true;
+    return false;
+}
+
+function openBreak(mysqli|PgMysqliConnection $conn, int $tech): ?array
+{
+    if (!technicianBreaksReady($conn)) return null;
+    return techRows($conn, 'SELECT * FROM technician_break_log WHERE technician_id=? AND ended_at IS NULL LIMIT 1', [$tech])[0] ?? null;
+}
+
+/** Start a break now. Throws DomainException with a user-facing reason. */
+function startBreak(mysqli|PgMysqliConnection $conn, int $tech, string $kind): void
+{
+    if (!in_array($kind, ['short', 'lunch'], true)) throw new DomainException('Choose a break type.');
+    $today = date('Y-m-d');
+    $att = techRows($conn, "SELECT check_out_at FROM technician_attendance WHERE technician_id=? AND work_date=? AND status='present'", [$tech, $today])[0] ?? null;
+    if (!$att || $att['check_out_at']) throw new DomainException('Check in first. Breaks are for while you are at work.');
+    if (openBreak($conn, $tech)) throw new DomainException('You are already on a break. End it first.');
+    if ($kind === 'lunch' && techRows($conn, "SELECT 1 FROM technician_break_log WHERE technician_id=? AND work_date=? AND kind='lunch'", [$tech, $today])) throw new DomainException('You have already taken lunch today.');
+    $s = $conn->prepare('INSERT INTO technician_break_log(technician_id,work_date,kind) VALUES (?,?,?)');
+    $s->bind_param('iss', $tech, $today, $kind); $s->execute();
+}
+
+function endBreak(mysqli|PgMysqliConnection $conn, int $tech): ?array
+{
+    $open = openBreak($conn, $tech);
+    if (!$open) throw new DomainException('You are not on a break.');
+    $id = (int)$open['id'];
+    $s = $conn->prepare('UPDATE technician_break_log SET ended_at=now() WHERE id=? AND ended_at IS NULL'); $s->bind_param('i', $id); $s->execute();
+    return $open;
+}
+
+/** Breaks taken on a day, for staff: [['kind','started_at','ended_at'],...]. */
+function breaksTaken(mysqli|PgMysqliConnection $conn, int $tech, string $date): array
+{
+    if (!technicianBreaksReady($conn)) return [];
+    return techRows($conn, 'SELECT kind,started_at,ended_at FROM technician_break_log WHERE technician_id=? AND work_date=? ORDER BY started_at', [$tech, $date]);
+}
+
+/** Pure: when does an emergency leave of $duration starting at $now end? Returns [end_date, end_time|null]. */
+function emergencyEnd(string $duration, int $now): array
+{
+    $today = date('Y-m-d', $now);
+    $mins = ['30m' => 30, '1h' => 60, '2h' => 120][$duration] ?? null;
+    if ($mins !== null) {
+        $end = $now + $mins * 60;
+        // Past midnight: block the rest of today instead.
+        return date('Y-m-d', $end) === $today ? [$today, date('H:i', $end)] : [$today, null];
+    }
+    if ($duration === 'rest') return [$today, null];
+    if ($duration === 'days2') return [date('Y-m-d', strtotime('+1 day', $now)), null];
+    if ($duration === 'days3') return [date('Y-m-d', strtotime('+2 days', $now)), null];
+    throw new DomainException('Choose how long the emergency leave lasts.');
+}
+
+/**
+ * Record emergency leave from now. No approval needed. Returns the appointments that now
+ * need another technician, and alerts staff (and the technician when staff recorded it).
+ * Call inside a transaction.
+ */
+function startEmergencyLeave(mysqli|PgMysqliConnection $conn, int $tech, int $byUser, string $duration, string $reason, bool $byStaff): array
+{
+    if (!technicianBreaksReady($conn)) throw new DomainException('Emergency leave needs a database update first.');
+    $t = techRows($conn, 'SELECT id,full_name,user_id FROM technicians WHERE id=? FOR UPDATE', [$tech])[0] ?? null;
+    if (!$t) throw new DomainException('Technician not found.');
+    $now = time(); $today = date('Y-m-d', $now); $startHm = date('H:i', $now);
+    [$endDate, $endHm] = emergencyEnd($duration, $now);
+    $reason = mb_substr(trim($reason), 0, 240); $r = $reason !== '' ? $reason : null;
+    $s = $conn->prepare("INSERT INTO technician_leave(technician_id,start_date,end_date,start_time,end_time,reason,status,kind,requested_by,reviewed_by,reviewed_at) VALUES (?,?,?,?,?,?,'approved','emergency',?,?,now())");
+    $s->bind_param('isssssii', $tech, $today, $endDate, $startHm, $endHm, $r, $byUser, $byUser); $s->execute();
+    // Leaving for the rest of the day ends any break and checks them out.
+    if ($endHm === null) {
+        if ($open = openBreak($conn, $tech)) { $id = (int)$open['id']; $e = $conn->prepare('UPDATE technician_break_log SET ended_at=now() WHERE id=?'); $e->bind_param('i', $id); $e->execute(); }
+        $c = $conn->prepare("UPDATE technician_attendance SET check_out_at=now(),note=COALESCE(note,'Left early: emergency'),updated_at=now() WHERE technician_id=? AND work_date=? AND status='present' AND check_out_at IS NULL");
+        $c->bind_param('is', $tech, $today); $c->execute();
+    }
+    // Appointments inside the emergency window.
+    $rows = techRows($conn, "SELECT b.id,b.full_name,b.service_type,b.booking_date,b.booking_time,b.total_duration_minutes FROM technician_assignments a JOIN bookings b ON b.id=a.booking_id
+        WHERE a.technician_id=? AND b.booking_date BETWEEN ? AND ? AND b.status IN ('Pending','Approved','Checked-in') ORDER BY b.booking_date,b.booking_time", [$tech, $today, $endDate]);
+    $affected = [];
+    foreach ($rows as $b) {
+        $d = substr((string)$b['booking_date'], 0, 10); $bs = hm2min((string)$b['booking_time']); $be = $bs + max(60, (int)$b['total_duration_minutes']);
+        $from = $d === $today ? hm2min($startHm) : 0; $to = ($d === $endDate && $endHm !== null) ? hm2min($endHm) : 1440;
+        if ($bs < $to && $be > $from) $affected[] = $b;
+    }
+    $until = $endHm !== null ? 'until ' . date('g:i A', strtotime("$endDate $endHm")) : ($endDate === $today ? 'for the rest of today' : 'until the end of ' . date('D, M j', strtotime($endDate)));
+    $msg = $t['full_name'] . ' is on emergency leave ' . $until . '.' . ($affected ? ' ' . count($affected) . ' ' . (count($affected) === 1 ? 'appointment needs' : 'appointments need') . ' another technician.' : ' No appointments are affected.');
+    notifyActiveStaff($conn, 'Emergency leave', $msg, 'technician-attendance.php');
+    if ($byStaff && (int)$t['user_id'] > 0) createNotification($conn, (int)$t['user_id'], 'Emergency leave recorded', 'The salon recorded emergency leave for you ' . $until . '.', 'technician-schedule.php');
+    audit($conn, 'technician_emergency_leave', 'technician', $tech, ['until' => $endDate . ' ' . ($endHm ?? 'end of day'), 'affected' => count($affected)]);
+    return $affected;
+}
+
+/** Appointments assigned to a technician that fall inside their approved leave (from today). */
+function appointmentsDuringLeave(mysqli|PgMysqliConnection $conn): array
+{
+    if (!technicianFeaturesReady($conn)) return [];
+    $rows = techRows($conn, "SELECT b.id,b.full_name,b.service_type,b.booking_date,b.booking_time,b.total_duration_minutes,t.id technician_id,t.full_name technician
+        FROM technician_assignments a JOIN bookings b ON b.id=a.booking_id JOIN technicians t ON t.id=a.technician_id
+        WHERE b.booking_date>=? AND b.status IN ('Pending','Approved','Checked-in')
+          AND EXISTS (SELECT 1 FROM technician_leave l WHERE l.technician_id=a.technician_id AND l.status='approved' AND l.start_date<=b.booking_date AND l.end_date>=b.booking_date)
+        ORDER BY b.booking_date,b.booking_time", [date('Y-m-d')]);
+    return array_values(array_filter($rows, function ($b) use ($conn) {
+        $s = hm2min((string)$b['booking_time']);
+        return leaveOverlaps($conn, (int)$b['technician_id'], substr((string)$b['booking_date'], 0, 10), $s, $s + max(60, (int)$b['total_duration_minutes']));
+    }));
 }

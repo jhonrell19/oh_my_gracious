@@ -44,7 +44,8 @@ function technicianAvailable($conn,int $tech,string $date,string $time,int $dura
     if(!$person)return false;
     // Approved leave blocks the whole day, whatever the working hours say.
     require_once __DIR__.'/technician-helper.php';
-    if(approvedLeaveOn($conn,$tech,$date))return false;
+    $startMin=hm2min($time);
+    if(leaveOverlaps($conn,$tech,$date,$startMin,$startMin+max(60,$duration)))return false;
     $start=strtotime($date.' '.$time);$end=$start+max(60,$duration)*60;
     $windows=facultyQuery($conn,'SELECT start_time,end_time FROM technician_work_windows WHERE technician_id=? AND work_date=?',[$tech,$date]);
     $covered=false;

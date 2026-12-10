@@ -37,7 +37,7 @@ check(str_contains($src('backend/faculty.php'), "if(!isRegularAdmin()&&!isSuperA
 check(str_contains($src('technician-management.php'), "confirmPassword(\$conn, (int)\$_SESSION['user_id']"), 'technician login changes need the owner password');
 check(str_contains($src('backend/authorization.php'), "['admin','super_admin','technician']"), 'technicians need two-factor like other staff');
 check(str_contains($src('backend/google-auth.php'), "!== 'user'"), 'Google sign-in stays customer-only');
-check(str_contains($src('backend/faculty.php'), 'if(approvedLeaveOn($conn,$tech,$date))return false;'), 'approved leave blocks assignments');
+check(str_contains($src('backend/faculty.php'), 'if(leaveOverlaps($conn,$tech,$date,$startMin,$startMin+max(60,$duration)))return false;'), 'approved and emergency leave block assignments');
 
 if ($fail) { fwrite(STDERR, "$fail of $n permission checks failed\n"); exit(1); }
 echo "PASS: $n permission checks\n";
