@@ -30,6 +30,7 @@ jobs:
           php tests/report-rules.php
           php tests/permission-rules.php
           php tests/technician-rules.php
+          php tests/sms-rules.php
       - name: Verify permanent PayMongo webhook URL
         run: php tests/payment-webhook-url.php
       - uses: actions/setup-node@v4

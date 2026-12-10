@@ -231,7 +231,15 @@ function notifyTechnicianOfBooking(mysqli|PgMysqliConnection $conn, int $booking
             ? 'SELECT t.user_id FROM technicians t WHERE t.id=?'
             : 'SELECT t.user_id FROM technician_assignments a JOIN technicians t ON t.id=a.technician_id WHERE a.booking_id=?';
         $row = techRows($conn, $sql, [$technicianId ?? $bookingId])[0] ?? null;
-        if ($row && (int)$row['user_id'] > 0) createNotification($conn, (int)$row['user_id'], $title, $message, 'technician-dashboard.php');
+        if ($row && (int)$row['user_id'] > 0) {
+            createNotification($conn, (int)$row['user_id'], $title, $message, 'technician-dashboard.php');
+            // Texts only for changes a technician must act on (not confirmations or reminders).
+            if (in_array($title, ['New appointment assigned', 'Appointment moved to another technician', 'Appointment cancelled', 'Appointment rescheduled', 'Customer did not arrive'], true)) {
+                require_once __DIR__ . '/sms.php';
+                $p = techRows($conn, 'SELECT phone_number FROM users WHERE id=?', [(int)$row['user_id']])[0]['phone_number'] ?? null;
+                if ($p) sendSms($conn, (string)$p, 'Oh My Gracious: ' . $title . '. ' . $message, 'technician_alert', (int)$row['user_id']);
+            }
+        }
     } catch (Throwable $e) {
         error_log('Technician notification failed: ' . $e->getMessage());
     }
@@ -257,6 +265,8 @@ function runTechnicianSweep(mysqli|PgMysqliConnection $conn, bool $force = false
             extendTechnicianSchedules($conn);
             setSetting($conn, 'technician_schedule_extended', (string)$now, null);
         }
+        require_once __DIR__ . '/sms.php';
+        runCustomerReminderSweep($conn);
         $rows = techRows($conn, "SELECT b.id,b.booking_date,b.booking_time FROM technician_assignments a JOIN bookings b ON b.id=a.booking_id JOIN technicians t ON t.id=a.technician_id
             WHERE t.user_id IS NOT NULL AND b.status IN ('Pending','Approved') AND b.booking_date BETWEEN ? AND ?", [date('Y-m-d', $now), date('Y-m-d', $now + 86400)]);
         foreach ($rows as $b) {
@@ -444,7 +454,12 @@ function startEmergencyLeave(mysqli|PgMysqliConnection $conn, int $tech, int $by
     $until = $endHm !== null ? 'until ' . date('g:i A', strtotime("$endDate $endHm")) : ($endDate === $today ? 'for the rest of today' : 'until the end of ' . date('D, M j', strtotime($endDate)));
     $msg = $t['full_name'] . ' is on emergency leave ' . $until . '.' . ($affected ? ' ' . count($affected) . ' ' . (count($affected) === 1 ? 'appointment needs' : 'appointments need') . ' another technician.' : ' No appointments are affected.');
     notifyActiveStaff($conn, 'Emergency leave', $msg, 'technician-attendance.php');
-    if ($byStaff && (int)$t['user_id'] > 0) createNotification($conn, (int)$t['user_id'], 'Emergency leave recorded', 'The salon recorded emergency leave for you ' . $until . '.', 'technician-schedule.php');
+    if ($byStaff && (int)$t['user_id'] > 0) {
+        createNotification($conn, (int)$t['user_id'], 'Emergency leave recorded', 'The salon recorded emergency leave for you ' . $until . '.', 'technician-schedule.php');
+        require_once __DIR__ . '/sms.php';
+        $p = techRows($conn, 'SELECT phone_number FROM users WHERE id=?', [(int)$t['user_id']])[0]['phone_number'] ?? null;
+        if ($p) sendSms($conn, (string)$p, 'Oh My Gracious: emergency leave recorded for you ' . $until . '. Take care.', 'technician_alert', (int)$t['user_id']);
+    }
     audit($conn, 'technician_emergency_leave', 'technician', $tech, ['until' => $endDate . ' ' . ($endHm ?? 'end of day'), 'affected' => count($affected)]);
     return $affected;
 }

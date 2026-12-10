@@ -16,12 +16,15 @@ $technicians=$useTechnicians?facultyQuery($conn,"SELECT id,full_name FROM techni
 $depositEnabled=facultyReady($conn)&&getSetting($conn,'deposit_enabled','0')==='1';
 $depositAmount=max(0,(int)getSetting($conn,'deposit_amount_centavos','50000'));
 $uid = (int)$_SESSION['user_id'];
-$profileStmt = $conn->prepare('SELECT phone_number,allergy_notes FROM users WHERE id=?');
+$profileStmt = $conn->prepare('SELECT phone_number,allergy_notes,phone_verified_at FROM users WHERE id=?');
 $profileStmt->bind_param('i', $uid);
 $profileStmt->execute();
 $profile = $profileStmt->get_result()->fetch_assoc();
 $profileStmt->close();
 $needsProfile = empty($profile['phone_number']) || trim((string)($profile['allergy_notes'] ?? '')) === '';
+// When texting is set up, the mobile number must be verified by SMS before booking.
+require_once __DIR__ . '/backend/sms.php';
+$needsPhoneCheck = !$needsProfile && phoneVerificationRequired($conn) && empty($profile['phone_verified_at']);
 
 $serviceRows = $conn->query(
     "SELECT id,service_name,category,description,price,price_max,pricing_type,
@@ -87,7 +90,7 @@ function servicePriceText(array $service): string
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Book Appointment | Oh My Gracious</title>
-    <link rel="stylesheet" href="css/style.css?v=tech3">
+    <link rel="stylesheet" href="css/style.css?v=sms1">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
 <body>
 <?php require __DIR__.'/includes/customer-nav.php'; ?>
@@ -104,7 +107,13 @@ function servicePriceText(array $service): string
         <div class="alert error"><?=h((string)$_GET['error'])?></div>
     <?php endif; ?>
 
-    <?php if ($needsProfile): ?>
+    <?php if ($needsPhoneCheck): ?>
+        <div class="alert warning">
+            <strong>Verify your mobile number to book.</strong>
+            We text you a 6-digit code so the salon can reach you about your appointment.
+            <a href="verify-phone.php?next=booking.php">Verify my number</a>
+        </div>
+    <?php elseif ($needsProfile): ?>
         <div class="alert warning">
             <strong>One more step before booking.</strong>
             Add your mobile number and any allergies (enter N/A if none) so the salon can prepare safely.
@@ -410,7 +419,7 @@ function servicePriceText(array $service): string
     }
 }
 </style>
-<?php if (!$needsProfile): ?>
+<?php if (!$needsProfile && !$needsPhoneCheck): ?>
 <script>
 const checks = [...document.querySelectorAll('.service-check')];
 const quantities = [...document.querySelectorAll('.service-qty')];

@@ -80,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // ---- Technician logins (owner only; this page already requires the owner) ----
 require_once __DIR__.'/backend/technician-helper.php';
 require_once __DIR__.'/backend/password-rules.php';
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['create_login','reset_login','suspend_login','reactivate_login'], true) && technicianFeaturesReady($conn)) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['create_login','reset_login','suspend_login','reactivate_login','save_phone'], true) && technicianFeaturesReady($conn)) {
     $act = (string)$_POST['action']; $tid = (int)($_POST['technician_id'] ?? 0);
     try {
         require_once __DIR__.'/backend/security.php';
@@ -89,7 +89,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         $conn->begin_transaction();
         $t = facultyQuery($conn, 'SELECT id,full_name,user_id FROM technicians WHERE id=? FOR UPDATE', [$tid])[0] ?? null;
         if (!$t) throw new DomainException('Technician not found.');
-        if ($act === 'create_login') {
+        // Mobile number for text alerts (optional).
+        $techPhoneRaw = trim((string)($_POST['phone'] ?? ''));
+        $techPhone = $techPhoneRaw === '' ? null : normalizePhilippinePhone($techPhoneRaw);
+        if ($techPhoneRaw !== '' && $techPhone === null) throw new DomainException('Enter the mobile number as 09XXXXXXXXX.');
+        if ($techPhone !== null && facultyQuery($conn, 'SELECT id FROM users WHERE phone_number=? AND id<>?', [$techPhone, (int)$t['user_id']])) throw new DomainException('That mobile number is already used by another account.');
+        if ($act === 'save_phone') {
+            if ((int)$t['user_id'] <= 0) throw new DomainException('Create the login first.');
+            facultyQuery($conn, "UPDATE users SET phone_number=?,phone_verified_at=NULL WHERE id=? AND role='technician'", [$techPhone, (int)$t['user_id']]);
+            audit($conn, 'technician_phone_saved', 'technician', $tid);
+            $message = $techPhone ? 'Mobile number saved. '.$t['full_name'].' will get text alerts.' : 'Mobile number removed. No more text alerts.';
+        } elseif ($act === 'create_login') {
             if ((int)$t['user_id'] > 0) throw new DomainException($t['full_name'].' already has a login.');
             $email = strtolower(trim((string)($_POST['email'] ?? '')));
             $pass = (string)($_POST['password'] ?? '');
@@ -97,7 +107,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
             if (!passwordMeetsRules($pass, passwordMinLengthForRole('technician'))) throw new DomainException('The temporary password must have '.passwordRulesSentence(passwordMinLengthForRole('technician')).'.');
             if (facultyQuery($conn, 'SELECT id FROM users WHERE LOWER(email)=?', [$email])) throw new DomainException('That email already belongs to another account. Use a different email.');
             $hash = password_hash($pass, PASSWORD_DEFAULT); $name = (string)$t['full_name'];
-            $u = facultyQuery($conn, "INSERT INTO users(full_name,email,password_hash,role,account_status,email_verified_at) VALUES (?,?,?,'technician','active',NOW()) RETURNING id", [$name, $email, $hash]);
+            $u = facultyQuery($conn, "INSERT INTO users(full_name,email,phone_number,password_hash,role,account_status,email_verified_at) VALUES (?,?,?,?,'technician','active',NOW()) RETURNING id", [$name, $email, $techPhone, $hash]);
             $newId = (int)$u[0]['id'];
             facultyQuery($conn, 'UPDATE technicians SET user_id=? WHERE id=?', [$newId, $tid]);
             facultyQuery($conn, "INSERT INTO auth_identities(user_id,provider,provider_user_id) VALUES (?,'password',?)", [$newId, $email]);
@@ -123,7 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     } catch (DomainException $e) { try { $conn->rollback(); } catch (Throwable $i) {} $message = $e->getMessage(); $type = 'error'; }
     catch (Throwable $e) { try { $conn->rollback(); } catch (Throwable $i) {} error_log('Technician login: '.$e->getMessage()); $message = 'The login could not be saved. Try again.'; $type = 'error'; }
 }
-$loginRows = technicianFeaturesReady($conn) ? facultyQuery($conn, "SELECT t.id,t.full_name,t.status,t.user_id,u.email,u.account_status,u.last_login_at FROM technicians t LEFT JOIN users u ON u.id=t.user_id WHERE t.status='active' ORDER BY t.full_name") : [];
+$loginRows = technicianFeaturesReady($conn) ? facultyQuery($conn, "SELECT t.id,t.full_name,t.status,t.user_id,u.email,u.phone_number,u.account_status,u.last_login_at FROM technicians t LEFT JOIN users u ON u.id=t.user_id WHERE t.status='active' ORDER BY t.full_name") : [];
 $techs = $conn->query(
     'SELECT * FROM technicians ORDER BY status DESC, full_name'
 );
@@ -135,7 +145,7 @@ $techs = $conn->query(
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Technicians | Oh My Gracious</title>
-    <link rel="stylesheet" href="css/style.css?v=tech3">
+    <link rel="stylesheet" href="css/style.css?v=sms1">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
 <body<?=($type??'')==='error'&&in_array($_POST['action']??'',['create_login','reset_login','suspend_login','reactivate_login'],true)?' data-reopen="login-'.(int)($_POST['technician_id']??0).'"':''?>>
 
@@ -172,13 +182,14 @@ $techs = $conn->query(
         <?php if (!$lr['user_id']): ?>
             <div class="field"><label for="le<?=$lid?>">Email for signing in</label><input id="le<?=$lid?>" type="email" name="email" required autocomplete="off"></div>
         <?php endif; ?>
-            <div class="field"><label for="lp<?=$lid?>"><?=$lr['user_id']?'New password':'Temporary password'?></label><input id="lp<?=$lid?>" type="password" name="password" required autocomplete="new-password" data-password-rules data-min="12"><p class="field-help">Give it to them in person. They cannot change it themselves; the owner sets staff passwords.</p></div>
+            <div class="field"><label for="lm<?=$lid?>">Mobile number <span class="optional">for text alerts</span></label><input id="lm<?=$lid?>" type="tel" name="phone" inputmode="numeric" placeholder="09XXXXXXXXX" value="<?=h($lr['phone_number']?preg_replace('/^\+63/','0',(string)$lr['phone_number']):'')?>"></div>
+            <div class="field"><label for="lp<?=$lid?>"><?=$lr['user_id']?'New password':'Temporary password'?></label><input id="lp<?=$lid?>" type="password" name="password" <?=$lr['user_id']?'':'required'?> autocomplete="new-password" data-password-rules data-min="12"><p class="field-help">Give it to them in person. They cannot change it themselves; the owner sets staff passwords.</p></div>
             <div class="field"><label for="lo<?=$lid?>">Your password <span class="optional">to confirm</span></label><input id="lo<?=$lid?>" type="password" name="owner_password" required autocomplete="current-password"></div>
         </div>
         <div class="record-actions">
         <?php if ($lr['user_id']): ?>
             <?php if ($lr['account_status']==='active'): ?><button class="btn danger" name="action" value="suspend_login" formnovalidate>Suspend login</button><?php else: ?><button class="btn secondary" name="action" value="reactivate_login" formnovalidate>Reactivate login</button><?php endif; ?>
-            <span class="spacer"></span><button type="button" class="btn ghost" data-close-dialog>Cancel</button><button class="btn primary" name="action" value="reset_login">Set new password</button>
+            <span class="spacer"></span><button class="btn secondary" name="action" value="save_phone" formnovalidate>Save mobile number</button><button class="btn primary" name="action" value="reset_login">Set new password</button>
         <?php else: ?>
             <span class="spacer"></span><button type="button" class="btn ghost" data-close-dialog>Cancel</button><button class="btn primary" name="action" value="create_login">Create login</button>
         <?php endif; ?>

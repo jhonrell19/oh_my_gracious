@@ -76,6 +76,16 @@ try{
 if (isset($notices[$action])) {
     createNotification($conn, (int)$b['user_id'], $notices[$action][0], $notices[$action][1], 'booking-history.php');
 }
+// Text the customer about decisions on their booking.
+$smsText = [
+    'approve' => 'Oh My Gracious: your booking is confirmed: ' . '%s' . '. See you!',
+    'reject' => 'Oh My Gracious: we could not accept your booking (' . '%s' . '). Reason: ' . $reasonText,
+    'cancel' => 'Oh My Gracious: your booking (' . '%s' . ') was cancelled by the salon.' . ($reasonText !== '' ? ' Reason: ' . $reasonText : ''),
+];
+if (isset($smsText[$action])) {
+    require_once __DIR__ . '/sms.php';
+    smsBookingCustomer($conn, $id, sprintf($smsText[$action], smsBookingLine($conn, $id)), 'booking_' . $action);
+}
 // Tell the assigned technician about changes that affect their day.
 $techNotices = ['approve' => 'Appointment confirmed', 'reject' => 'Appointment cancelled', 'cancel' => 'Appointment cancelled', 'no_show' => 'Customer did not arrive', 'check_in' => 'Customer checked in'];
 if (isset($techNotices[$action])) {
