@@ -51,7 +51,7 @@ if($searching){
     }
 }
 ?>
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Availability | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=sms1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Availability | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=sms2"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body>
 <?php require __DIR__.'/includes/frontdesk-nav.php'; ?>
 <main class="page-wrap"><div class="page-heading"><div><h1>Availability</h1><p>Temporarily close services when staff are unavailable, and close or limit individual booking times for a selected date.</p></div></div>
 <?php if($message):?><div class="alert <?=$type?>"><?=h($message)?></div><?php endif;?>

@@ -126,7 +126,7 @@ function phoneVerificationRequired(mysqli|PgMysqliConnection $conn): bool
 }
 
 /** Send a fresh 6-digit code. Throws DomainException with a user-facing reason. */
-function sendPhoneCode(mysqli|PgMysqliConnection $conn, int $userId, string $phone): void
+function sendPhoneCode(mysqli|PgMysqliConnection $conn, int $userId, string $phone, string $usedFor = ''): void
 {
     if (!phoneVerificationRequired($conn)) throw new DomainException('Text messages are not set up yet. Ask the salon.');
     if (normalizePhilippinePhone($phone) === null) throw new DomainException('Add a valid mobile number on My account first.');
@@ -145,7 +145,8 @@ function sendPhoneCode(mysqli|PgMysqliConnection $conn, int $userId, string $pho
     $u = $conn->prepare('INSERT INTO phone_verification_codes(user_id,phone,code_hash,expires_at,attempts,sends_today,last_sent_at) VALUES (?,?,?,?,0,?,now())
         ON CONFLICT (user_id) DO UPDATE SET phone=EXCLUDED.phone,code_hash=EXCLUDED.code_hash,expires_at=EXCLUDED.expires_at,attempts=0,sends_today=EXCLUDED.sends_today,last_sent_at=now()');
     $u->bind_param('isssi', $userId, $phone, $hash, $expires, $sends); $u->execute();
-    if (!sendSms($conn, $phone, 'Oh My Gracious code: ' . $code . '. It expires in ' . OMG_PHONE_CODE_MINUTES . ' minutes. Do not share it with anyone.', 'phone_code', $userId, 'high')) {
+    $what = $usedFor !== '' ? ' to ' . $usedFor : '';
+    if (!sendSms($conn, $phone, 'Oh My Gracious code' . $what . ': ' . $code . '. It expires in ' . OMG_PHONE_CODE_MINUTES . ' minutes. Do not share it with anyone.', $usedFor !== '' ? 'security_code' : 'phone_code', $userId, 'high')) {
         throw new DomainException('The text could not be sent right now. Try again in a few minutes.');
     }
 }

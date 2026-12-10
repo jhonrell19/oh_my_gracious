@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';require_once __DIR__.'/backend/csrf.php';requireCustomer();$uid=(int)$_SESSION['user_id'];$s=$conn->prepare('SELECT u.*,phone_verified_at FROM users u WHERE u.id=?');$s->bind_param('i',$uid);$s->execute();$user=$s->get_result()->fetch_assoc();$ids=$conn->prepare("SELECT provider FROM auth_identities WHERE user_id=? AND provider IN ('password','google') ORDER BY provider");$ids->bind_param('i',$uid);$ids->execute();$providers=array_column($ids->get_result()->fetch_all(MYSQLI_ASSOC),'provider');
 ?>
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Account | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=sms1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head> <body class="account-page"><?php require __DIR__.'/includes/customer-nav.php'; ?><main class="page-wrap narrow">
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Account | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=sms2"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head> <body class="account-page"><?php require __DIR__.'/includes/customer-nav.php'; ?><main class="page-wrap narrow">
 <div class="page-heading"><div><h1>My account</h1><p>Your contact details and what the salon should know before your visit.</p></div></div>
 <?php $missingAllergies=trim((string)$user['allergy_notes'])==='';$missingPhone=empty($user['phone_number']);?>
 <?php if(isset($_GET['complete'])&&($missingAllergies||$missingPhone)):?><div class="alert warning">Before booking, add <?=$missingPhone&&$missingAllergies?'your mobile number and any allergies':($missingPhone?'your mobile number':'any allergies (enter N/A if none)')?>.</div><?php endif;?>
@@ -24,15 +24,26 @@ require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend
 <div class="form-actions"><button class="btn primary" type="submit">Save details</button></div>
 </form>
 <?php if(in_array('password',$providers,true)):?>
-<form action="backend/change-password.php" method="POST" class="panel account-form"><?=csrfInput()?>
-<fieldset class="form-section"><legend>Change password</legend>
+<?php require_once __DIR__.'/backend/sms.php'; $needCode=phoneVerificationRequired($conn); $phoneOk=!empty($user['phone_verified_at']);?>
+<section class="panel account-form" id="password">
+<h2 class="form-section-title-lg">Change password</h2>
+<?php if(isset($_GET['code_sent'])):?><div class="alert success" role="status">Code sent by text. Enter it below with your new password.</div><?php endif;?>
+<?php if($needCode&&!$phoneOk):?><p class="security-code-step"><span>To change your password, first verify your mobile number.</span><a class="btn secondary small" href="verify-phone.php?next=account.php">Verify by text</a></p>
+<?php else:?>
+<?php if($needCode):?><form action="backend/send-security-code.php" method="POST" class="security-code-step"><?=csrfInput()?><p>We text a code to your verified number to make sure it's you.</p><button class="btn secondary small"><?=isset($_GET['code_sent'])?'Send a new code':'Text me a code'?></button></form><?php endif;?>
+<form action="backend/change-password.php" method="POST"><?=csrfInput()?>
+<fieldset class="form-section"><legend class="visually-hidden">Change password</legend>
 <div class="field"><label for="accCurrent">Current password</label><input id="accCurrent" type="password" name="current_password" autocomplete="current-password" required></div>
 <div class="form-grid two">
 <div class="field"><label for="accountNewPassword">New password</label><input type="password" name="new_password" id="accountNewPassword" autocomplete="new-password" required data-password-rules data-min="8"></div>
 <div class="field"><label for="accConfirm">Confirm new password</label><input id="accConfirm" type="password" name="confirm_password" autocomplete="new-password" required data-password-match="#accountNewPassword"></div>
-</div></fieldset>
+</div>
+<?php if($needCode):?><div class="field"><label for="accSmsCode">Code from the text</label><input id="accSmsCode" name="sms_code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required class="code-input"></div><?php endif;?>
+</fieldset>
 <div class="form-actions"><button class="btn primary">Change password</button></div>
 </form>
+<?php endif;?>
+</section>
 <?php endif;?>
 <p class="list-note">Signed in with <?=h(implode(' and ',array_map(fn($p)=>$p==='google'?'Google':'email and password',$providers?:['password'])))?>.</p>
 </main>
