@@ -29,7 +29,7 @@ $success = $user && !empty($user['password_hash']) && password_verify($password,
 if (!$success) jsonResponse('error', 'Invalid email or password.', [], 401);
 if ($user['account_status'] === 'pending_verification') jsonResponse('error', 'Please verify your email before signing in.', [], 403);
 if ($user['account_status'] === 'suspended') jsonResponse('error', 'This account is suspended.', [], 403);
-if (!in_array($user['role'], ['user','admin','super_admin'], true)) jsonResponse('error', 'This account has an invalid role.', [], 403);
+if (!in_array($user['role'], ['user','admin','super_admin','technician'], true)) jsonResponse('error', 'This account has an invalid role.', [], 403);
 
 clearSecurityThrottle($conn,'password-account',$identifier);
 $update = $conn->prepare('UPDATE users SET last_login_at=NOW() WHERE id=?');

@@ -29,5 +29,15 @@ check(str_contains($src('backend/create-booking.php'), "allergy_notes"), 'create
 // Hidden gallery photos are owner-only.
 check(str_contains($src('backend/gallery-image.php'), "'super_admin' && !empty(\$_SESSION['mfa_verified'])"), 'hidden gallery photos need a verified owner session');
 
+// Technicians: own pages only; staff pages stay staff-only; owner manages technician logins.
+foreach (['technician-dashboard.php', 'technician-schedule.php'] as $f) check(str_contains($src($f), 'requireTechnician();'), "$f must be technician-only");
+check(str_contains($src('technician-dashboard.php'), 'WHERE a.technician_id=?') && str_contains($src('technician-dashboard.php'), "technicianForUser(\$conn,(int)\$_SESSION['user_id'])"), 'technician dashboard lists only the signed-in technician\'s assignments');
+foreach (['technician-attendance.php', 'technician-schedules.php'] as $f) check(str_contains($src($f), 'requireSalonStaff();'), "$f is for owner and front desk only");
+check(str_contains($src('backend/faculty.php'), "if(!isRegularAdmin()&&!isSuperAdmin())"), 'requireSalonStaff excludes technicians');
+check(str_contains($src('technician-management.php'), "confirmPassword(\$conn, (int)\$_SESSION['user_id']"), 'technician login changes need the owner password');
+check(str_contains($src('backend/authorization.php'), "['admin','super_admin','technician']"), 'technicians need two-factor like other staff');
+check(str_contains($src('backend/google-auth.php'), "!== 'user'"), 'Google sign-in stays customer-only');
+check(str_contains($src('backend/faculty.php'), 'if(approvedLeaveOn($conn,$tech,$date))return false;'), 'approved leave blocks assignments');
+
 if ($fail) { fwrite(STDERR, "$fail of $n permission checks failed\n"); exit(1); }
 echo "PASS: $n permission checks\n";

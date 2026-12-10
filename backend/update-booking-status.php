@@ -70,5 +70,11 @@ try{
 if (isset($notices[$action])) {
     createNotification($conn, (int)$b['user_id'], $notices[$action][0], $notices[$action][1], 'booking-history.php');
 }
+// Tell the assigned technician about changes that affect their day.
+$techNotices = ['approve' => 'Appointment confirmed', 'reject' => 'Appointment cancelled', 'cancel' => 'Appointment cancelled', 'no_show' => 'Customer did not arrive', 'check_in' => 'Customer checked in'];
+if (isset($techNotices[$action])) {
+    require_once __DIR__ . '/technician-helper.php';
+    notifyTechnicianOfBooking($conn, $id, $techNotices[$action], bookingSummaryForTech($conn, $id) . '.');
+}
 $conn->commit();redirectTo('admin-bookings.php?updated=1');
-}catch(Throwable $e){try{$conn->rollback();}catch(Throwable $ignored){}error_log('Booking action: '.$e->getMessage());redirectTo('admin-bookings.php?error='.urlencode('Update failed.'));}
+}catch(Throwable $e){try{$conn->rollback();}catch(Throwable $ignored){}error_log('Booking action: '.$e->getMessage());redirectTo('admin-bookings.php?error='.urlencode(get_class($e)===RuntimeException::class?$e->getMessage():'The appointment could not be updated. Try again.'));}

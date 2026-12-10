@@ -29,6 +29,7 @@ try {
     audit($conn,'booking_cancelled','booking',$id,['source'=>'customer']);
     createNotification($conn, $userId, 'Booking cancelled', 'You cancelled booking #' . $id . '.', 'booking-history.php');
 notifyActiveStaff($conn, 'Customer cancellation', 'Booking #' . $id . ' was cancelled by the customer.', 'admin-bookings.php');
+require_once __DIR__ . '/technician-helper.php'; notifyTechnicianOfBooking($conn, $id, 'Appointment cancelled', bookingSummaryForTech($conn, $id) . ' was cancelled by the customer.');
 $conn->commit();redirectTo('booking-history.php?cancelled=1');
 } catch(Throwable $e) {
     try{$conn->rollback();}catch(Throwable $ignored){}

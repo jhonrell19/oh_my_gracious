@@ -2,7 +2,7 @@
 require_once __DIR__.'/backend/authorization.php';
 require_once __DIR__.'/backend/csrf.php';
 requireLogin(true);
-if(!in_array($_SESSION['role'],['admin','super_admin'],true))redirectTo('user-dashboard.php');
+if(!in_array($_SESSION['role'],['admin','super_admin','technician'],true))redirectTo('user-dashboard.php');
 $id=(int)$_SESSION['user_id'];$row=securityRow($conn,$id);$message='';$codes=[];
 if(empty($_SESSION['mfa_verified']) && time()-(int)$_SESSION['signed_in_at']>600){$_SESSION=[];session_destroy();redirectTo('login.html');}
 try {
@@ -30,7 +30,7 @@ try {
             confirmPassword($conn,$id,(string)($_POST['password']??''));
             if(!verifySecondFactor($conn,$id,(string)($_POST['code']??'')))throw new RuntimeException('Enter a fresh authenticator code or an unused recovery code.');
             if($action==='password'){
-                if(($_SESSION['role']??'')!=='super_admin')throw new RuntimeException('Only the owner can change front desk passwords. Ask the owner to set a new one for you.');
+                if(($_SESSION['role']??'')!=='super_admin')throw new RuntimeException('Only the owner can change staff passwords. Ask the owner to set a new one for you.');
                 $new=(string)($_POST['new_password']??'');
                 require_once __DIR__.'/backend/password-rules.php';
                 if($new!==(string)($_POST['confirm_password']??''))throw new RuntimeException('The new passwords do not match.');
@@ -55,7 +55,7 @@ if($ready && empty($row['totp_secret']) && empty($_SESSION['enrollment_secret'])
 if(isset($_SESSION['new_recovery_codes'])){$codes=$_SESSION['new_recovery_codes'];unset($_SESSION['new_recovery_codes']);}
 header('Cache-Control: no-store, private');header('Referrer-Policy: no-referrer');
 ?>
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Staff Security | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=ui5"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Staff Security | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=tech1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body>
 <header class="navbar"><div class="logo"><img src="assets/oh-my-gracious-logo.png" class="salon-logo-image" alt="" loading="eager"><span class="salon-brand-title">Oh My Gracious<small>Staff Security</small></span></div><nav><?php if(!empty($_SESSION['mfa_verified'])):?><a href="<?=h(roleRedirect($_SESSION['role']))?>">Dashboard</a><?php endif;?><a href="logout.php">Sign out</a></nav></header>
 <main class="page-wrap narrow"><h1>Protect your staff account</h1><p>Signed in as <?=h($_SESSION['email'])?>. Staff access requires your password and an authenticator code.</p>
 <?php if($message):?><div class="alert error"><?=h($message)?></div><?php endif;?>
