@@ -3493,3 +3493,9 @@ body{background-color:#f1e7e2;background-image:linear-gradient(rgba(241,231,226,
 .gallery-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
 @media (max-width:900px){.gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
 .gallery-tile img{aspect-ratio:1/1}
+/* Booking step 3 (Preferences): equal tiles, captions in line */
+.inspiration-picker{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:14px 12px;align-items:start;padding:2px}
+.inspiration-picker label{display:flex;flex-direction:column;gap:6px;min-width:0}
+.inspiration-option img,.inspiration-none span{display:flex;align-items:center;justify-content:center;width:100%;height:auto;aspect-ratio:1/1;box-sizing:border-box;margin:0}
+.inspiration-option span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3;min-height:2.6em}
+.inspiration-none span{font-size:var(--step--1)}

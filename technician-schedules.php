@@ -55,7 +55,7 @@ if($ready&&$sel){$manual=array_flip(array_map(fn($r)=>substr((string)$r['work_da
  for($i=0;$i<14;$i++){$d=date('Y-m-d',strtotime("+$i days"));$upcoming[$d]=['periods'=>workPeriods($conn,$sel,$d),'leave'=>approvedLeaveOn($conn,$sel,$d),'manual'=>isset($manual[$d])];}}
 $fmt=fn($t)=>date('g:i A',strtotime((string)$t));
 ?>
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Technician schedules | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=gal3"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Technician schedules | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=pref1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body>
 <?php if(isSuperAdmin())require __DIR__.'/includes/owner-nav.php';else require __DIR__.'/includes/frontdesk-nav.php';?>
 <main class="page-wrap">
 <div class="page-heading"><div><h1>Technician schedules</h1><p>Set each technician's usual week, then change single days when needed. Bookings can only be assigned inside these hours.</p></div><a class="btn secondary" href="technician-attendance.php">Attendance and leave</a></div>
