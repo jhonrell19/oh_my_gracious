@@ -7,12 +7,18 @@ function qrphTablesReady($conn): bool {
     static $ready;
     if($ready!==null)return $ready;
     if(!($conn instanceof PgMysqliConnection)||!facultyReady($conn))return $ready=false;
-    $r=facultyQuery($conn,"SELECT count(*) n FROM information_schema.tables WHERE table_schema=current_schema() AND table_name IN ('payment_claim','payment_qr_code')");
-    return $ready=(int)$r[0]['n']===2;
+    return $ready=omgTableExists($conn,'payment_claim')&&omgTableExists($conn,'payment_qr_code');
 }
 function qrphEnabled($conn): bool {return qrphTablesReady($conn)&&(bool)facultyQuery($conn,'SELECT id FROM payment_qr_code WHERE id=1');}
 function qrphOpenClaim($conn,int $id): bool {return qrphTablesReady($conn)&&(bool)facultyQuery($conn,"SELECT id FROM payment_claim WHERE order_id=? AND status='submitted'",[$id]);}
-function qrphLatestClaim($conn,int $id): ?array {return qrphTablesReady($conn)?(facultyQuery($conn,'SELECT * FROM payment_claim WHERE order_id=? ORDER BY id DESC LIMIT 1',[$id])[0]??null):null;}
+function &qrphClaimCache(): array { static $c = []; return $c; }
+/** Latest claim per booking for a list of bookings (one query instead of one per row). */
+function qrphLatestClaimPrefetch($conn,array $ids): void {
+    $ids=array_values(array_unique(array_map('intval',$ids))); if(!$ids||!qrphTablesReady($conn))return;
+    $c=&qrphClaimCache(); foreach($ids as $i)$c[$i]=null;
+    foreach(facultyQuery($conn,'SELECT DISTINCT ON (order_id) * FROM payment_claim WHERE order_id IN ('.implode(',',array_fill(0,count($ids),'?')).') ORDER BY order_id, id DESC',$ids) as $r)$c[(int)$r['order_id']]=$r;
+}
+function qrphLatestClaim($conn,int $id): ?array {$c=&qrphClaimCache(); if(array_key_exists($id,$c))return $c[$id]; return qrphTablesReady($conn)?(facultyQuery($conn,'SELECT * FROM payment_claim WHERE order_id=? ORDER BY id DESC LIMIT 1',[$id])[0]??null):null;}
 function qrphDue($conn,array $b,array $p): int {
     $total=(int)round((float)$b['amount']*100);$terms=bookingTerms($conn,(int)$b['id']);
     $due=$terms?(int)$terms['deposit_centavos']:$total;

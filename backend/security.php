@@ -2,6 +2,8 @@
 declare(strict_types=1);
 require_once __DIR__.'/helpers.php';
 function securityRow(mysqli|PgMysqliConnection $conn,int $id): array {
+    $s=$conn->prepare('SELECT * FROM user_security WHERE user_id=?');$s->bind_param('i',$id);$s->execute();$row=$s->get_result()->fetch_assoc();
+    if($row)return $row; // usual case: one query
     $s=$conn->prepare('INSERT IGNORE INTO user_security(user_id) VALUES (?)');$s->bind_param('i',$id);$s->execute();
     $s=$conn->prepare('SELECT * FROM user_security WHERE user_id=?');$s->bind_param('i',$id);$s->execute();return $s->get_result()->fetch_assoc();
 }

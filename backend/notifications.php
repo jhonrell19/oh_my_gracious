@@ -28,14 +28,13 @@ try {
         header('Allow: GET, POST');
         jsonResponse('error', 'Method not allowed.', [], 405);
     }
-    $stmt = $conn->prepare('SELECT id,title,message,link,is_read,created_at FROM notifications WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 10');
-    $stmt->bind_param('i', $userId);
+    // One query: latest 10 plus the unread total (window count over the user's unread rows).
+    $stmt = $conn->prepare('SELECT n.id,n.title,n.message,n.link,n.is_read,n.created_at,(SELECT COUNT(*) FROM notifications u WHERE u.user_id=? AND u.is_read=0) AS unread_total FROM notifications n WHERE n.user_id=? ORDER BY n.created_at DESC,n.id DESC LIMIT 10');
+    $stmt->bind_param('ii', $userId, $userId);
     $stmt->execute();
     $items = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-    $count = $conn->prepare('SELECT COUNT(*) AS total FROM notifications WHERE user_id=? AND is_read=0');
-    $count->bind_param('i', $userId);
-    $count->execute();
-    $unread = (int)$count->get_result()->fetch_assoc()['total'];
+    if ($items) { $unread = (int)$items[0]['unread_total']; foreach ($items as &$it) unset($it['unread_total']); unset($it); }
+    else { $unread = 0; }
     jsonResponse('success', 'OK', [
         'unread' => $unread,
         'notifications' => $items,

@@ -15,8 +15,7 @@ function galleryReady(mysqli|PgMysqliConnection $conn): bool
 {
     static $ready = null;
     if ($ready !== null) return $ready;
-    try { $conn->query('SELECT 1 FROM gallery_photos LIMIT 1'); $ready = true; }
-    catch (Throwable $e) { $ready = false; }
+    try { $ready = omgTableExists($conn, 'gallery_photos'); } catch (Throwable $e) { $ready = false; }
     return $ready;
 }
 
