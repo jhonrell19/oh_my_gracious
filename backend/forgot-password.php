@@ -9,7 +9,7 @@ try{securityThrottle($conn,'mail-ip',clientIp(),30);securityThrottle($conn,'mail
 
 $email = strtolower(trim((string)($_POST['email'] ?? '')));
 if (!filter_var($email, FILTER_VALIDATE_EMAIL)) jsonResponse('error', 'Enter a valid email address.', [], 422);
-$stmt = $conn->prepare("SELECT id FROM users WHERE email=? AND account_status<>'suspended' LIMIT 1");
+$stmt = $conn->prepare("SELECT id,full_name FROM users WHERE email=? AND account_status<>'suspended' LIMIT 1");
 $stmt->bind_param('s', $email); $stmt->execute(); $row = $stmt->get_result()->fetch_assoc();
 $extra = [];
 if ($row) {
@@ -19,6 +19,6 @@ if ($row) {
     $ins->bind_param('iss', $row['id'], $hash, $expires); $ins->execute();
     $url = appUrl('reset-password.php?token=' . urlencode($raw));
     if (APP_ENV === 'local' && !runningOnRender()) $extra['reset_url'] = $url;
-    else sendAppMail($email, 'Reset your Oh My Gracious password', "Reset your password here:\n\n".$url);
+    else { require_once __DIR__ . '/email-templates.php'; emailPasswordReset($email, (string)$row['full_name'], $url); }
 }
 jsonResponse('success', 'If that email exists, a password reset link has been prepared.', $extra);

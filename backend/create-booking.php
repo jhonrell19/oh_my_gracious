@@ -228,6 +228,7 @@ try {
     createNotification($conn, $userId, 'Booking request received', 'Your booking #' . $bookingId . ' is pending approval.', 'booking-history.php');
     notifyActiveStaff($conn, 'New booking request', 'Booking #' . $bookingId . ' is awaiting approval.', 'admin-bookings.php');
     $conn->commit();
+    omgAfterResponse(function () use ($conn, $bookingId) { require_once __DIR__ . '/email-templates.php'; sendBookingEmail($conn, (int)$bookingId, 'received'); });
     $_SESSION['booking_requests'][$requestToken]=$bookingId;
     redirectTo('booking-history.php?created=1');
 } catch (Throwable $e) {

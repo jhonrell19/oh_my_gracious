@@ -82,9 +82,8 @@ try {
     $conn->commit();
 
     $verificationUrl = appUrl('backend/verify-email.php?token=' . urlencode($rawToken));
-    $subject = 'Verify your Oh My Gracious account';
-    $message = "Welcome to Oh My Gracious. Verify your account here:\n\n" . $verificationUrl;
-    if (!sendAppMail($email, $subject, $message)) {
+    require_once __DIR__ . '/email-templates.php';
+    if (!emailVerifyAccount($email, $fullName, $verificationUrl, true)) {
         jsonResponse('error', 'Account created, but the verification email could not be sent. Please use Resend Verification or contact the salon.', [], 503);
     }
     jsonResponse('success', 'Account created. Check your email to verify your account before signing in.');

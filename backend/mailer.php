@@ -7,7 +7,7 @@ require_once __DIR__ . '/config.php';
  * send verification links via Brevo's HTTPS transactional-email endpoint.
  * Keep the SMTP path intact for local XAMPP installations.
  */
-function sendAppMailBrevo(string $to, string $subject, string $body): bool
+function sendAppMailBrevo(string $to, string $subject, string $body, ?string $html = null): bool
 {
     try {
         $sender = (string)env('MAIL_FROM', '');
@@ -22,6 +22,7 @@ function sendAppMailBrevo(string $to, string $subject, string $body): bool
             'to' => [['email' => $to]],
             'subject' => $subject,
             'textContent' => $body,
+        ] + ($html !== null ? ['htmlContent' => $html] : []) + [
         ], JSON_THROW_ON_ERROR);
         $curl = curl_init('https://api.brevo.com/v3/smtp/email');
         if (!$curl) throw new RuntimeException('Could not initialize HTTP email transport.');
@@ -57,7 +58,7 @@ function sendAppMailBrevo(string $to, string $subject, string $body): bool
 }
 
 /** Send transactional email using the Resend HTTPS API (no SMTP ports required). */
-function sendAppMailResend(string $to, string $subject, string $body): bool
+function sendAppMailResend(string $to, string $subject, string $body, ?string $html = null): bool
 {
     try {
         $key = (string)env('RESEND_API_KEY', '');
@@ -72,6 +73,7 @@ function sendAppMailResend(string $to, string $subject, string $body): bool
             'to' => [$to],
             'subject' => $subject,
             'text' => $body,
+        ] + ($html !== null ? ['html' => $html] : []) + [
         ], JSON_THROW_ON_ERROR);
         $curl = curl_init('https://api.resend.com/emails');
         if ($curl === false) throw new RuntimeException('cURL initialization failed.');
@@ -109,7 +111,7 @@ function sendAppMailResend(string $to, string $subject, string $body): bool
  * Optional zero-domain sender for low-volume demos using Google Apps Script.
  * Shared secret must exist only in Render and Apps Script project properties.
  */
-function sendAppMailGoogleScript(string $to, string $subject, string $body): bool
+function sendAppMailGoogleScript(string $to, string $subject, string $body, ?string $html = null): bool
 {
     try {
         $url = (string)env('GOOGLE_SCRIPT_MAIL_URL', '');
@@ -127,6 +129,7 @@ function sendAppMailGoogleScript(string $to, string $subject, string $body): boo
             'to' => $to,
             'subject' => $subject,
             'body' => $body,
+            'html' => $html, // HTML version; the Apps Script sends it as htmlBody (see docs/google-apps-script-mail.gs)
         ], JSON_THROW_ON_ERROR);
         $curl = curl_init($url);
         if ($curl === false) throw new RuntimeException('cURL initialization failed.');
@@ -165,11 +168,19 @@ function sendAppMailGoogleScript(string $to, string $subject, string $body): boo
     }
 }
 
-function sendAppMail(string $to, string $subject, string $body): bool
+function sendAppMail(string $to, string $subject, string $body, ?string $html = null): bool
 {
-    if ((string)env('GOOGLE_SCRIPT_MAIL_URL', '') !== '') return sendAppMailGoogleScript($to, $subject, $body);
-    if ((string)env('RESEND_API_KEY', '') !== '') return sendAppMailResend($to, $subject, $body);
-    if ((string)env('BREVO_API_KEY', '') !== '') return sendAppMailBrevo($to, $subject, $body);
+    // Local development only: save emails to a folder instead of sending them.
+    $outbox = (string)env('MAIL_LOCAL_OUTBOX', '');
+    if ($outbox !== '' && env('APP_ENV', 'production') === 'local' && is_dir($outbox)) {
+        $n = $outbox . '/' . str_replace('.', '', uniqid('', true));
+        file_put_contents($n . '.json', json_encode(['to' => $to, 'subject' => $subject, 'body' => $body]));
+        if ($html !== null) file_put_contents($n . '.html', $html);
+        return true;
+    }
+    if ((string)env('GOOGLE_SCRIPT_MAIL_URL', '') !== '') return sendAppMailGoogleScript($to, $subject, $body, $html);
+    if ((string)env('RESEND_API_KEY', '') !== '') return sendAppMailResend($to, $subject, $body, $html);
+    if ((string)env('BREVO_API_KEY', '') !== '') return sendAppMailBrevo($to, $subject, $body, $html);
     try {
         require_once dirname(__DIR__) . '/vendor/autoload.php';
         $mail = new PHPMailer\PHPMailer\PHPMailer(true);
@@ -189,7 +200,7 @@ function sendAppMail(string $to, string $subject, string $body): bool
         $mail->setFrom((string)env('MAIL_FROM'), (string)env('MAIL_FROM_NAME', 'Oh My Gracious'));
         $mail->addAddress($to);
         $mail->Subject = $subject;
-        $mail->Body = $body;
+        if ($html !== null) { $mail->isHTML(true); $mail->Body = $html; $mail->AltBody = $body; } else { $mail->Body = $body; }
         return $mail->send();
     } catch (Throwable $e) {
         // Do not log message bodies or tokens.

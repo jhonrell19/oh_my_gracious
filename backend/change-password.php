@@ -19,4 +19,6 @@ if(phoneVerificationRequired($conn)){
 $hash=password_hash($new,PASSWORD_DEFAULT);$up=$conn->prepare('UPDATE users SET password_hash=? WHERE id=?');$up->bind_param('si',$hash,$userId);$up->execute();audit($conn,'password_changed','user',$userId);
 $ph=$conn->prepare('SELECT phone_number FROM users WHERE id=?');$ph->bind_param('i',$userId);$ph->execute();$num=(string)($ph->get_result()->fetch_assoc()['phone_number']??'');
 if($num!=='')sendSms($conn,$num,'Oh My Gracious: your password was just changed. If this was not you, contact the salon right away.','password_changed',$userId,'high');
+$em=$conn->prepare('SELECT email,full_name FROM users WHERE id=?');$em->bind_param('i',$userId);$em->execute();$eu=$em->get_result()->fetch_assoc();
+if($eu){omgAfterResponse(function()use($eu){require_once __DIR__.'/email-templates.php';emailPasswordChanged((string)$eu['email'],(string)$eu['full_name']);});}
 redirectTo('account.php?password=1');

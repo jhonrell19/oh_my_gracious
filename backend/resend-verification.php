@@ -38,11 +38,9 @@ if ($user && empty($user['email_verified_at'])) {
         $tokenId = (int)$conn->insert_id;
 
         $url = appUrl('backend/verify-email.php?token=' . urlencode($rawToken));
-        $sent = sendAppMail(
-            $email,
-            'Verify your Oh My Gracious account',
-            "Verify your account here:\n\n" . $url
-        );
+        require_once __DIR__ . '/email-templates.php';
+        $nm = $conn->prepare('SELECT full_name FROM users WHERE id=?'); $nm->bind_param('i', $userId); $nm->execute();
+        $sent = emailVerifyAccount($email, (string)($nm->get_result()->fetch_assoc()['full_name'] ?? ''), $url, false);
 
         if (!$sent) {
             // Preserve any previously emailed, still-valid verification link.

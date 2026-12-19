@@ -93,6 +93,8 @@ if (isset($techNotices[$action])) {
     notifyTechnicianOfBooking($conn, $id, $techNotices[$action], bookingSummaryForTech($conn, $id) . '.');
 }
 $conn->commit();
+$emailType=['approve'=>'approved','reject'=>'rejected','cancel'=>'cancelled_salon','complete'=>'completed','no_show'=>'no_show'][$action]??null;
+if($emailType){$er=$reasonText;omgAfterResponse(function()use($conn,$id,$emailType,$er){require_once __DIR__.'/email-templates.php';sendBookingEmail($conn,$id,$emailType,$er);});}
 if($action==='mark_paid'){require_once __DIR__.'/receipt-notice.php';sendPaymentReceiptNotice($conn,$id);}
 redirectTo('admin-bookings.php?updated=1');
 }catch(Throwable $e){try{$conn->rollback();}catch(Throwable $ignored){}error_log('Booking action: '.$e->getMessage());redirectTo('admin-bookings.php?error='.urlencode(get_class($e)===RuntimeException::class?$e->getMessage():'The appointment could not be updated. Try again.'));}

@@ -8,6 +8,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/notification-helper.php';
 require_once __DIR__ . '/sms.php';
 require_once __DIR__ . '/mailer.php';
+require_once __DIR__ . '/helpers.php';
 
 function sendPaymentReceiptNotice(mysqli|PgMysqliConnection $conn, int $bookingId): void
 {
@@ -23,14 +24,8 @@ function sendPaymentReceiptNotice(mysqli|PgMysqliConnection $conn, int $bookingI
         if (function_exists('smsBookingCustomer')) {
             smsBookingCustomer($conn, $bookingId, 'Oh My Gracious: payment received for ' . $b['service_type'] . ' on ' . $when . '. Receipt: ' . $url, 'payment_confirmed');
         }
-        if (!empty($b['email'])) {
-            $name = strtok((string)$b['full_name'], ' ') ?: 'there';
-            $body = "Hi $name,\n\nWe received your payment. Here are the details:\n\n"
-                . "Booking: #$bookingId\nService: {$b['service_type']}\nAppointment: $when\nPrice: $price\n"
-                . ($b['reference_number'] ? "Reference: {$b['reference_number']}\n" : '')
-                . "\nView or print your receipt:\n$url\n\nSee you soon,\nOh My Gracious Beauty Lounge & Wellness\n9027 Antero Soriano Hwy, Tanza, Cavite · 0962 815 7801\n";
-            sendAppMail((string)$b['email'], 'Your Oh My Gracious receipt (booking #' . $bookingId . ')', $body);
-        }
+        require_once __DIR__ . '/email-templates.php';
+        omgAfterResponse(function () use ($conn, $bookingId) { sendReceiptEmail($conn, $bookingId); });
     } catch (Throwable $e) {
         error_log('Receipt notice skipped (' . get_class($e) . ').');
     }
