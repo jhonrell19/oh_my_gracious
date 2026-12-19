@@ -192,3 +192,31 @@ function httpPostJson(string $url, array $payload, array $headers = [], ?array $
 }
 
 require_once __DIR__ . '/mailer.php';
+
+/**
+ * Run work (e.g. sending emails) after the response has been sent to the browser, so a slow
+ * mail service never delays the page. Falls back to running at script end.
+ */
+function omgAfterResponse(callable $job): void
+{
+    static $jobs = null;
+    if ($jobs === null) {
+        $jobs = [];
+        register_shutdown_function(function () use (&$jobs) {
+            if (!$jobs) return;
+            ignore_user_abort(true);
+            if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+            if (function_exists('fastcgi_finish_request')) { fastcgi_finish_request(); }
+            elseif (!headers_sent()) {
+                $len = (int)ob_get_length();
+                header('Connection: close');
+                header('Content-Length: ' . $len);
+                while (ob_get_level() > 0) ob_end_flush();
+                flush();
+            } else { while (ob_get_level() > 0) @ob_end_flush(); flush(); }
+            set_time_limit(60);
+            foreach ($jobs as $j) { try { $j(); } catch (Throwable $e) { error_log('After-response job failed (' . get_class($e) . ').'); } }
+        });
+    }
+    $jobs[] = $job;
+}

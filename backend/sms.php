@@ -175,17 +175,18 @@ function verifyPhoneCode(mysqli|PgMysqliConnection $conn, int $userId, string $c
 function runCustomerReminderSweep(mysqli|PgMysqliConnection $conn): void
 {
     try {
-        if (!smsEnabled() || !smsReady($conn)) return;
+        if (!smsReady($conn)) return; // customer_reminders table
         $hour = (int)date('G');
-        if ($hour < 8 || $hour >= 20) return; // no texts at night
-        $rows = $conn->query("SELECT b.id FROM bookings b WHERE b.status='Approved' AND b.booking_date=CURRENT_DATE + 1 AND b.phone_number IS NOT NULL
+        if ($hour < 8 || $hour >= 20) return; // no reminders at night
+        $rows = $conn->query("SELECT b.id FROM bookings b WHERE b.status='Approved' AND b.booking_date=CURRENT_DATE + 1
             AND NOT EXISTS (SELECT 1 FROM customer_reminders r WHERE r.booking_id=b.id) ORDER BY b.booking_time LIMIT 20")->fetch_all(MYSQLI_ASSOC);
         foreach ($rows as $r) {
             $id = (int)$r['id'];
             $ins = $conn->prepare('INSERT INTO customer_reminders(booking_id) VALUES (?) ON CONFLICT DO NOTHING RETURNING booking_id');
             $ins->bind_param('i', $id); $ins->execute(); $res = $ins->get_result();
             if (!$res || !$res->fetch_assoc()) continue;
-            smsBookingCustomer($conn, $id, 'Oh My Gracious reminder: ' . smsBookingLine($conn, $id) . ' (tomorrow). Need to change it? Open Booking history on our website.', 'reminder');
+            if (smsEnabled()) smsBookingCustomer($conn, $id, 'Oh My Gracious reminder: ' . smsBookingLine($conn, $id) . ' (tomorrow). Need to change it? Open Booking history on our website.', 'reminder');
+            omgAfterResponse(function () use ($conn, $id) { require_once __DIR__ . '/email-templates.php'; sendBookingEmail($conn, $id, 'reminder'); });
         }
     } catch (Throwable $e) { error_log('Customer reminder sweep failed'); }
 }

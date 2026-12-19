@@ -30,7 +30,7 @@ try {
     createNotification($conn, $userId, 'Booking cancelled', 'You cancelled booking #' . $id . '.', 'booking-history.php');
 notifyActiveStaff($conn, 'Customer cancellation', 'Booking #' . $id . ' was cancelled by the customer.', 'admin-bookings.php');
 require_once __DIR__ . '/technician-helper.php'; notifyTechnicianOfBooking($conn, $id, 'Appointment cancelled', bookingSummaryForTech($conn, $id) . ' was cancelled by the customer.');
-$conn->commit();redirectTo('booking-history.php?cancelled=1');
+$conn->commit();omgAfterResponse(function()use($conn,$id){require_once __DIR__.'/email-templates.php';sendBookingEmail($conn,(int)$id,'cancelled_customer');});redirectTo('booking-history.php?cancelled=1');
 } catch(Throwable $e) {
     try{$conn->rollback();}catch(Throwable $ignored){}
     redirectTo('booking-history.php?error='.urlencode($e->getMessage()));
