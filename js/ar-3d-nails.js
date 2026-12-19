@@ -36,7 +36,35 @@ const MEDIAPIPE_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.167546
 const ORT_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
 const QUALITY = { fast: [640, 480], balanced: [960, 720], sharp: [1280, 960] };
 const FINISHES = ['natural', 'glossy', 'matte', 'chrome', 'pearl', 'cateye', 'glitter', 'holo'];
-const ARTS = ['solid', 'french', 'ombre'];
+const ARTS = ['solid', 'french', 'ombre', 'design'];
+/* Salon designs (assets/nail-designs): painted onto the nail with the design's tip at the fingertip. */
+const DESIGNS = [
+  { id: 'rose-gold-flake', name: 'Rose Gold Flake', set: 'Botanical & Wild Earth' },
+  { id: 'pearl-nude', name: 'Pearl & Nude', set: 'Botanical & Wild Earth' },
+  { id: 'twilight-ombre', name: 'Twilight Ombré', set: 'Botanical & Wild Earth' },
+  { id: 'pressed-floral', name: 'Pressed Floral', set: 'Botanical & Wild Earth' },
+  { id: 'seafoam-wave', name: 'Seafoam Wave', set: 'Oceanic & Mermaid' },
+  { id: 'marble-ripple', name: 'Marble Ripple', set: 'Oceanic & Mermaid' },
+  { id: 'gilded-wing', name: 'Gilded Wing', set: 'Gilded Chrome & Floral' },
+  { id: 'silver-french', name: 'Silver French', set: 'Gilded Chrome & Floral' },
+  { id: 'amber-blossom', name: 'Amber Blossom', set: 'Gilded Chrome & Floral' },
+  { id: 'flora-gem', name: '3D Flora Gem', set: 'Gilded Chrome & Floral' },
+  { id: 'gold-marble', name: 'Gold Marble', set: 'Gilded Chrome & Floral' }
+];
+const designImages = {};
+function designImage(id) {
+  if (!DESIGNS.some(d => d.id === id)) return null;
+  if (!designImages[id]) {
+    const img = new Image(); img.decoding = 'async';
+    img.onload = () => { requestRender(); };
+    img.src = `assets/nail-designs/${id}.jpg`; designImages[id] = img;
+  }
+  const img = designImages[id]; return img.complete && img.naturalWidth ? img : null;
+}
+/* Nail length: how far the free edge reaches past the real fingertip. */
+const LENGTHS = { short: .45, medium: 1, long: 1.85 };
+const NATURAL_EXTEND = { short: 0, medium: .12, long: .42 };
+function currentLength() { const v = el.nailLength?.value; return LENGTHS[v] ? v : 'medium'; }
 const SHINY = new Set(['glossy', 'chrome', 'pearl', 'cateye', 'glitter', 'holo']);
 
 const FINGERS = [
@@ -72,7 +100,7 @@ const el = {};
  'designName', 'shadeFilters', 'shadeGrid', 'shadeName', 'fingerTargets', 'nailColor', 'nailColor2', 'color2Wrap', 'nailFinish', 'nailArt',
  'polishStrength', 'strengthValue', 'detectionConfidence', 'confidenceValue', 'maskThreshold', 'thresholdValue', 'coverageBoost', 'boostValue',
  'edgeSoftness', 'softnessValue', 'showMask', 'cameraQuality', 'showDebug', 'compareToggle', 'compareWrap', 'compareSlider',
- 'nailShape', 'nailSize', 'verticalOffset', 'useFallback', 'arMessage', 'bookLink', 'aiStatus', 'aiMetrics', 'aiStatusDot',
+ 'nailShape', 'nailLength', 'designGrid', 'designName2', 'nailSize', 'verticalOffset', 'useFallback', 'arMessage', 'bookLink', 'aiStatus', 'aiMetrics', 'aiStatusDot',
  'modelProgressWrap', 'modelProgressBar', 'trackingStatus', 'nailCount', 'inferenceTime', 'fpsValue'
 ].forEach(id => { el[id] = $(id); });
 
@@ -110,7 +138,7 @@ let nextAiAllowedAt=0, lastFrameStarted=0, aiPhase='idle', downloadDetail='', li
 let modeId = 0, photoJob = 0, photoTimer, trackerQueue = Promise.resolve(), staticHands;
 let runQueue = Promise.resolve(), worker, workerReply, savedKey = null;
 function inMode(id,mode){return id===modeId && state.mode===mode;}
-function designKey(){return JSON.stringify([serializeDesign(),el.designName.value.trim(),el.nailShape.value,el.nailSize.value,el.verticalOffset.value]);}
+function designKey(){return JSON.stringify([serializeDesign(),el.designName.value.trim(),el.nailShape.value,currentLength(),el.nailSize.value,el.verticalOffset.value]);}
 function refreshBookLink(){
   const valid = !!savedDesignId && savedKey === designKey();
   el.bookLink.classList.toggle('hidden', !valid);
@@ -199,6 +227,7 @@ function designChanged() { syncUI(); refreshBookLink(); requestRender(); }
 function serializeDesign() {
   return {
     v: 2,
+    length: currentLength(),
     base: { ...state.base },
     opacity: Number(state.opacity.toFixed(2)),
     overrides: state.overrides.map(o => (o ? { ...o } : null)),
@@ -213,9 +242,12 @@ function applyDesign(d) {
     if (s && okColor(s.color2)) o.color2 = s.color2.toLowerCase();
     if (s && FINISHES.includes(s.finish)) o.finish = s.finish;
     if (s && ARTS.includes(s.art)) o.art = s.art;
+    if (s && DESIGNS.some(x => x.id === s.pattern)) o.pattern = s.pattern;
+    if (o.art === 'design' && !o.pattern) o.art = 'solid';
     return o;
   };
   state.base = { ...defaultBase(), ...cleanStyle(d.base || d) };
+  if (el.nailLength && LENGTHS[d.length]) el.nailLength.value = d.length;
   if (typeof d.opacity === 'number') state.opacity = clamp(d.opacity, .35, 1);
   state.overrides = [0, 1, 2, 3, 4].map(i => { const o = d.overrides && d.overrides[i] ? cleanStyle(d.overrides[i]) : null; return o && Object.keys(o).length ? o : null; });
   if (d.ai) {
@@ -264,7 +296,10 @@ function syncUI() {
   const st = targetStyle();
   el.nailColor.value = st.color; el.nailColor2.value = st.color2;
   el.nailFinish.value = st.finish; el.nailArt.value = st.art;
-  el.color2Wrap.classList.toggle('hidden', st.art === 'solid');
+  el.color2Wrap.classList.toggle('hidden', st.art === 'solid' || st.art === 'design');
+  if (el.designGrid) el.designGrid.querySelectorAll('.design-tile').forEach(b => b.setAttribute('aria-pressed', String(st.art === 'design' ? b.dataset.design === st.pattern : b.dataset.design === '')));
+  document.getElementById('lengthSeg')?.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.len === currentLength())));
+  if (el.designName2) { const d = st.art === 'design' && DESIGNS.find(x => x.id === st.pattern); el.designName2.textContent = d ? d.name : "None"; }
   el.polishStrength.value = Math.round(state.opacity * 100);
   el.strengthValue.textContent = `${Math.round(state.opacity * 100)}%`;
   el.confidenceValue.textContent = `${el.detectionConfidence.value}%`;
@@ -653,7 +688,7 @@ function scheduleAi(handsLm, W, H, persistent = false) {
 /* ------------------------------------------------------------------ per-nail pipeline */
 function ensureMask(c) {
   const shape = currentShape();
-  const key = `${ai.boost}|${ai.soft}|${shape}`;
+  const len = currentLength(), key = `${ai.boost}|${ai.soft}|${shape}|${len}`;
   if (c.maskKey === key && c.mask) return;
   const w = c.raw.width, h = c.raw.height;
   tmpCanvas.width = w; tmpCanvas.height = h;
@@ -681,7 +716,7 @@ function ensureMask(c) {
   }
   if (umax < umin) { umin = -6; umax = 6; vmin = -6; vmax = 6; }
   c.ext = { umin, umax, vmin, vmax, cx, cy };
-  if (shape !== 'natural') shapeMask(c, shape);
+  if (shape !== 'natural' || NATURAL_EXTEND[len] > 0) shapeMask(c, shape, len);
   c.maskKey = key; c.baseKey = null;
   ({ umin, umax, vmin, vmax } = c.ext);
   const r = rng(c.id * 7919 + 13), L = umax - umin, Wd = vmax - vmin, n = clamp(Math.round(L * Wd / 22), 14, 60);
@@ -692,10 +727,11 @@ function ensureMask(c) {
    Longer shapes (almond, stiletto, ballerina) extend past the real tip like a nail extension. */
 const SHAPE_EXTEND = { square: .12, round: .14, oval: .2, almond: .34, coffin: .42, stiletto: .55 };
 function currentShape() { return el.nailShape?.value || 'natural'; }
-function shapeMask(c, shape) {
+function shapeMask(c, shape, len = 'medium') {
   const e = c.ext, L = e.umax - e.umin, Wd = e.vmax - e.vmin;
   if (L < 4 || Wd < 4) return;
-  const ext = L * (SHAPE_EXTEND[shape] ?? .2), pad = Math.ceil(ext + 6);
+  const ext = L * (shape === 'natural' ? NATURAL_EXTEND[len] : (SHAPE_EXTEND[shape] ?? .2) * LENGTHS[len]), pad = Math.ceil(ext + 6);
+  if (shape === 'natural') shape = 'oval';                                         // natural nail grown out: soft oval free edge
   const w = c.mask.width + pad * 2, h = c.mask.height + pad * 2, out = mk(w, h), o = out.getContext('2d', { willReadFrequently: true });
   const keepTo = e.umin + L * .55, from = e.umin + L * .45, to = e.umax + ext, vm = (e.vmin + e.vmax) / 2, hw = Wd / 2;
   o.save(); o.translate(e.cx + pad, e.cy + pad); o.rotate(c.axisAngle);            // +u = toward the fingertip
@@ -722,7 +758,8 @@ function freeEdgePath(o, shape, from, to, vm, hw) {
 }
 
 function ensureBase(c, st) {
-  const key = [st.color, st.color2, st.finish, st.art, c.maskKey].join('|');
+  const img = st.art === 'design' ? designImage(st.pattern) : null;
+  const key = [st.color, st.color2, st.finish, st.art, st.pattern, !!img, c.maskKey].join('|');
   if (c.baseKey === key && c.base) return;
   const w = c.mask.width, h = c.mask.height, e = c.ext;
   if (!c.base || c.base.width !== w || c.base.height !== h) { c.base = mk(w, h); c.baseCtx = c.base.getContext('2d'); }
@@ -739,8 +776,12 @@ function ensureBase(c, st) {
     const g = b.createLinearGradient(u0, 0, u1, 0); g.addColorStop(0, col); g.addColorStop(1, st.color2); b.fillStyle = g;
   } else b.fillStyle = st.finish === 'cateye' ? darken(col, .18) : col;
   rect();
+  if (img) {                                                         // salon design photo: image top -> fingertip (+u)
+    b.save(); b.translate((u0 + u1) / 2, (v0 + v1) / 2); b.rotate(Math.PI / 2);
+    b.drawImage(img, -(v1 - v0) / 2, -(u1 - u0) / 2, v1 - v0, u1 - u0); b.restore();
+  }
 
-  if (st.art === 'french') {                                         // smile-line tip
+  if (st.art === 'french' && !img) {                                 // smile-line tip
     const xb = e.umax - L * .27, k = Wd * .12;
     b.fillStyle = st.color2; b.beginPath(); b.moveTo(xb, v0); b.quadraticCurveTo(xb - 2 * k, (v0 + v1) / 2, xb, v1); b.lineTo(u1, v1); b.lineTo(u1, v0); b.closePath(); b.fill();
   }
@@ -932,7 +973,7 @@ function drawFallback(lm, W, H, visible, handIndex, exposure,bounds) {
     if(tip.x<bounds.x||tip.y<bounds.y||tip.x>bounds.x+bounds.w||tip.y>bounds.y+bounds.h)return;
     const dx = tip.x - dip.x, dy = tip.y - dip.y, up = Math.hypot(dx, dy); if (up < 5) return;
     const ux = dx / up, uy = dy / up;
-    let w = dist(dip, pip) * .55 * size * f.wBoost, h = up * .95 * size * f.hBoost;
+    let w = dist(dip, pip) * .55 * size * f.wBoost, h = up * .95 * size * f.hBoost * ({ short: .85, medium: 1, long: 1.3 })[currentLength()];
     if (f.thumb) { w *= 1.15; h *= .9; }
     const tx = tip.x - ux * up * f.shift, ty = tip.y - uy * up * f.shift + vOff, ta = Math.atan2(dy, dx) + Math.PI / 2, sm = (state.mode==='photo'?{}:smoothNails[i]);
     if (!sm.ready) Object.assign(sm, { x: tx, y: ty, w, h, a: ta, ready: true });
@@ -1228,6 +1269,18 @@ function resetAll() {
   syncAi(); designChanged();
 }
 
+function buildDesignUI() {
+  if (!el.designGrid) return;
+  const tile = (id, label, img) => `<button type="button" class="design-tile" data-design="${id}" aria-pressed="false" title="${label}">${img ? `<img src="assets/nail-designs/${id}-thumb.jpg" alt="" loading="lazy">` : '<span class="design-none">None</span>'}<small>${label}</small></button>`;
+  el.designGrid.innerHTML = tile('', 'Plain', false) + DESIGNS.map(d => tile(d.id, d.name, true)).join('');
+  el.designGrid.addEventListener('click', e => {
+    const b = e.target.closest('.design-tile'); if (!b) return;
+    const id = b.dataset.design;
+    if (id) { designImage(id); setStyle({ art: 'design', pattern: id }); } else setStyle({ art: 'solid' });
+  });
+  syncUI();
+}
+
 /* ------------------------------------------------------------------ wiring */
 function wire() {
   el.startBtn.addEventListener('click', startCamera);
@@ -1243,7 +1296,15 @@ function wire() {
   el.nailColor.addEventListener('input', () => setStyle({ color: el.nailColor.value }));
   el.nailColor2.addEventListener('input', () => setStyle({ color2: el.nailColor2.value }));
   el.nailFinish.addEventListener('change', () => setStyle({ finish: el.nailFinish.value }));
-  el.nailArt.addEventListener('change', () => setStyle({ art: el.nailArt.value }));
+  el.nailArt.addEventListener('change', () => setStyle(el.nailArt.value === 'design' ? { art: 'design', pattern: targetStyle().pattern || DESIGNS[0].id } : { art: el.nailArt.value }));
+  if (el.nailLength) {
+    const seg = document.getElementById('lengthSeg');
+    const syncLen = () => seg?.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.len === el.nailLength.value)));
+    seg?.addEventListener('click', e => { const b = e.target.closest('button[data-len]'); if (!b) return; el.nailLength.value = b.dataset.len; el.nailLength.dispatchEvent(new Event('change')); });
+    el.nailLength.addEventListener('change', () => { syncLen(); refreshBookLink(); requestRender(); });
+    syncLen();
+  }
+  buildDesignUI();
   el.polishStrength.addEventListener('input', () => { state.opacity = Number(el.polishStrength.value) / 100; designChanged(); });
   for (const id of ['detectionConfidence', 'maskThreshold', 'coverageBoost', 'edgeSoftness', 'showMask']) { el[id].addEventListener('input', syncAi); el[id].addEventListener('change', syncAi); }
   for (const id of ['nailShape', 'nailSize', 'verticalOffset', 'useFallback', 'showDebug']) el[id].addEventListener('input', requestRender);
