@@ -3499,3 +3499,7 @@ body{background-color:#f1e7e2;background-image:linear-gradient(rgba(241,231,226,
 .inspiration-option img,.inspiration-none span{display:flex;align-items:center;justify-content:center;width:100%;height:auto;aspect-ratio:1/1;box-sizing:border-box;margin:0}
 .inspiration-option span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3;min-height:2.6em}
 .inspiration-none span{font-size:var(--step--1)}
+
+/* PayPal button */
+.btn.paypal{background:#ffc439;color:#111;border-color:#f2b400;font-weight:700}
+.btn.paypal:hover{background:#f2b400}

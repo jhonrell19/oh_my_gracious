@@ -9,6 +9,7 @@ require_once __DIR__.'/backend/technician-helper.php';runTechnicianSweep($conn);
 
 require_once __DIR__.'/backend/qrph-helper.php';
 $qrAvailable=qrphEnabled($conn);
+require_once __DIR__.'/backend/paypal-helper.php';$paypalOn=paypalEnabled($conn);
 $uid=(int)$_SESSION['user_id'];
 $cutoff=(int)getSetting($conn,'customer_cancel_cutoff_minutes','15');
 require_once __DIR__.'/backend/faculty.php';
@@ -39,6 +40,7 @@ $qrClaim=qrphLatestClaim($conn,(int)$b['id']);
 $qrPay=$qrAvailable&&in_array($b['status'],['Pending','Approved'],true)&&$pstatus==='To Pay'&&empty($b['amount_is_estimate'])&&in_array($b['p_gateway'],['manual','qrph_staff'],true);
 if($qrAvailable&&$b['p_gateway']!=='paymongo')$canPay=false;
 if($qrClaim&&$qrClaim['status']==='submitted')$canCancel=false;
+$canPayPal=$paypalOn&&empty($b['amount_is_estimate'])&&in_array($b['status'],['Pending','Approved'],true)&&in_array($pstatus,['To Pay','Pending Online Payment'],true)&&strtotime($b['booking_date'].' '.$b['booking_time'])>time()&&in_array($b['p_gateway']??'manual',['manual','paypal'],true)&&!($qrClaim&&$qrClaim['status']==='submitted');
 $terms=bookingTerms($conn,(int)$b['id']);?><tr>
 <td data-label="When"><strong><?=h(date('M j, Y',strtotime($b['booking_date'])))?></strong><br><span class="muted"><?=h(date('g:i A',strtotime($b['booking_time'])))?></span></td>
 <td data-label="Services"><?=h($b['services']?:$b['service_type'])?><?php if((int)$b['total_duration_minutes']>0):?><br><span class="muted">~<?= (int)$b['total_duration_minutes']?> min</span><?php endif;?></td>
@@ -48,6 +50,7 @@ $terms=bookingTerms($conn,(int)$b['id']);?><tr>
 <td class="cell-actions"><div class="action-stack">
 <?php if($qrClaim):?><a class="btn secondary small" href="qrph-payment.php?id=<?=(int)$b['id']?>"><?=h($qrClaim['status']==='submitted'?'Waiting for staff verification':'QR Ph payment details')?></a><?php elseif($qrPay):?><a class="btn primary small" href="qrph-payment.php?id=<?=(int)$b['id']?>">Pay online</a><?php endif;?>
 <?php if($canPay):?><form method="post" action="backend/create-paymongo-checkout.php" data-payment-confirm><?=csrfInput()?><input type="hidden" name="booking_id" value="<?=(int)$b['id']?>"><button class="btn primary small" type="submit">Pay online</button></form><?php endif;?>
+<?php if($canPayPal):?><form method="post" action="backend/create-paypal-order.php" data-payment-confirm><?=csrfInput()?><input type="hidden" name="booking_id" value="<?=(int)$b['id']?>"><button class="btn paypal small" type="submit"><?=($b['p_gateway']??'')==='paypal'?'Continue PayPal payment':'Pay with PayPal / card'?></button></form><?php endif;?>
 <?php if($pstatus==='Paid'):?><a class="btn ghost small" href="receipt.php?id=<?=(int)$b['id']?>">Receipt</a><?php endif;?>
 <?php if($canCancel):?><form method="post" action="backend/cancel-booking.php" onsubmit="return confirm('Cancel this booking and release the reserved service hours?')"><?=csrfInput()?><input type="hidden" name="booking_id" value="<?=(int)$b['id']?>"><button class="btn danger small" type="submit">Cancel booking</button></form>
 <?php elseif(in_array($b['status'],['Pending','Approved','Checked-in'],true)):?><span class="field-help">Cancellation closed. Contact salon staff.</span><?php endif;?>
@@ -102,7 +105,7 @@ $terms=bookingTerms($conn,(int)$b['id']);?><tr>
     <p id="paymentConfirmDescription">
         Once paid online, customer-initiated cancellations are normally
         non-refundable, except as required by law.
-        You will continue to PayMongo to complete your payment.
+        You will continue to <span data-pay-provider>PayMongo</span> to complete your payment.
     </p>
 
     <div class="payment-dialog-actions">
@@ -110,7 +113,7 @@ $terms=bookingTerms($conn,(int)$b['id']);?><tr>
             Go Back
         </button>
         <button type="button" class="btn primary" id="paymentContinue">
-            Continue to PayMongo
+            Continue to <span data-pay-provider>PayMongo</span>
         </button>
     </div>
 </dialog>
@@ -149,6 +152,8 @@ $terms=bookingTerms($conn,(int)$b['id']);?><tr>
 
             pendingForm = form;
             trigger = event.submitter;
+            const provider = form.action.includes('paypal') ? 'PayPal' : 'PayMongo';
+            dialog.querySelectorAll('[data-pay-provider]').forEach(n => { n.textContent = provider; });
             dialog.showModal();
             back.focus();
     });
