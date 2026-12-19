@@ -5,8 +5,7 @@ function facultyReady($conn): bool {
     static $ready;
     if ($ready !== null) return $ready;
     if (!($conn instanceof PgMysqliConnection)) return $ready=false;
-    $r=$conn->query("SELECT COUNT(*) n FROM information_schema.tables WHERE table_schema=current_schema() AND table_name='faculty_booking_terms'")->fetch_assoc();
-    return $ready=(int)$r['n']===1;
+    return $ready=omgTableExists($conn,'faculty_booking_terms');
 }
 function facultyQuery($conn,string $sql,array $args=[]): array {
     $s=$conn->prepare($sql);
@@ -24,7 +23,15 @@ function requireFrontDesk(): void {
     if(!isRegularAdmin()){http_response_code(403);exit('Access denied.');}
 }
 function depositCents(int $total,int $configured): int { return max(0,min($total,$configured)); }
+/** Booking terms loaded in advance for a list of bookings (one query instead of one per row). */
+function &bookingTermsCache(): array { static $c = []; return $c; }
+function bookingTermsPrefetch($conn,array $ids): void {
+    $ids=array_values(array_unique(array_map('intval',$ids))); if(!$ids||!facultyReady($conn))return;
+    $c=&bookingTermsCache(); foreach($ids as $i)$c[$i]=null;
+    foreach(facultyQuery($conn,'SELECT * FROM faculty_booking_terms WHERE booking_id IN ('.implode(',',array_fill(0,count($ids),'?')).')',$ids) as $r)$c[(int)$r['booking_id']]=$r;
+}
 function bookingTerms($conn,int $id): ?array {
+    $c=&bookingTermsCache(); if(array_key_exists($id,$c))return $c[$id];
     if(!facultyReady($conn))return null;
     return facultyQuery($conn,'SELECT * FROM faculty_booking_terms WHERE booking_id=?',[$id])[0]??null;
 }

@@ -31,7 +31,7 @@ $historyRows=facultyQuery($conn,"SELECT b.*,p.method AS p_method,p.status AS p_s
 <form class="filter-bar" method="get" action="booking-history.php" data-live-search><label for="historySearch">Search bookings</label><input id="historySearch" type="search" name="q" value="<?=h($q)?>" placeholder="Service, date, appointment or payment status"><button class="btn secondary">Search</button></form>
 <div data-search-results><p role="status"><?= $totalRows ?> bookings · Page <?= $page ?> of <?= $pages ?></p><div class="table-card"><div class="table-scroll"><table class="stack-on-phone"><thead><tr><th>When</th><th>Services</th><th>Total</th><th>Appointment</th><th>Payment</th><th>Actions</th></tr></thead><tbody>
 <?php if(!$historyRows):?><tr><td colspan="6" class="empty-cell">No bookings yet.</td></tr><?php endif;?>
-<?php foreach($historyRows as $b):
+<?php $hid=array_column($historyRows,'id');bookingTermsPrefetch($conn,$hid);qrphLatestClaimPrefetch($conn,$hid);foreach($historyRows as $b):
 $pstatus=$b['p_status']?:$b['payment_status'];$pmethod=$b['p_method']?:$b['payment_method'];
 $canCancel=customerCanCancel($conn,$b)&&$pstatus==='To Pay'&&($b['p_gateway']??'manual')==='manual';
 $canPay=paymongoEnabled()&&empty($b['amount_is_estimate'])&&in_array($b['status'],['Pending','Approved'],true)&&in_array($pstatus,['To Pay','Pending Online Payment'],true)&&strtotime($b['booking_date'].' '.$b['booking_time'])>time();

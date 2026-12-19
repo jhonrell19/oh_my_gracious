@@ -1,13 +1,16 @@
 <?php
 require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';requireCustomer();$uid=(int)$_SESSION['user_id'];
-$s=$conn->prepare("SELECT COUNT(*) total FROM bookings WHERE user_id=? AND booking_date>=CURDATE() AND status IN ('Pending','Approved','Checked-in')");$s->bind_param('i',$uid);$s->execute();$upcoming=(int)$s->get_result()->fetch_assoc()['total'];$s=$conn->prepare('SELECT COUNT(*) total FROM saved_designs WHERE user_id=?');$s->bind_param('i',$uid);$s->execute();$designs=(int)$s->get_result()->fetch_assoc()['total'];$s=$conn->prepare("SELECT b.id,b.booking_date,b.booking_time,b.service_type,b.status,(SELECT t.full_name FROM technician_assignments a JOIN technicians t ON t.id=a.technician_id WHERE a.booking_id=b.id LIMIT 1) technician FROM bookings b WHERE b.user_id=? AND b.booking_date>=CURDATE() AND b.status IN ('Pending','Approved','Checked-in') ORDER BY b.booking_date,b.booking_time LIMIT 1");$s->bind_param('i',$uid);$s->execute();$next=$s->get_result()->fetch_assoc();
+$s=$conn->prepare("SELECT COUNT(*) total FROM bookings WHERE user_id=? AND booking_date>=CURDATE() AND status IN ('Pending','Approved','Checked-in')");$s->bind_param('i',$uid);$s->execute();$upcoming=(int)$s->get_result()->fetch_assoc()['total'];$designs=0;$s=$conn->prepare("SELECT b.id,b.booking_date,b.booking_time,b.service_type,b.status,(SELECT t.full_name FROM technician_assignments a JOIN technicians t ON t.id=a.technician_id WHERE a.booking_id=b.id LIMIT 1) technician FROM bookings b WHERE b.user_id=? AND b.booking_date>=CURDATE() AND b.status IN ('Pending','Approved','Checked-in') ORDER BY b.booking_date,b.booking_time LIMIT 1");$s->bind_param('i',$uid);$s->execute();$next=$s->get_result()->fetch_assoc();
 $shades=[['Rose Quartz','#d98a9b','Milky pink · cream finish'],['Classic Cherry','#c8102e','True red · glossy'],['Mocha Silk','#a8715a','Warm nude · cream finish'],['Sage','#9bb09a','Muted green · cream finish'],['Lilac','#c3aedb','Pale purple · shimmer'],['Ink','#1b1b22','Near-black · glossy']];
 $pick=$shades[(int)date('W')%count($shades)];
-$s=$conn->prepare("SELECT booking_date,service_type,status FROM bookings WHERE user_id=? AND (booking_date<CURDATE() OR status IN ('Completed','Cancelled','Rejected','No-show')) ORDER BY booking_date DESC,booking_time DESC LIMIT 3");$s->bind_param('i',$uid);$s->execute();$r=$s->get_result();$recent=[];while($row=$r->fetch_assoc())$recent[]=$row;
+$recent=[];
 $popular=[];if(!$next){
  // Salon's featured services: Korean head spa and hair treatments. Prices come from the live menu (lowest size).
- foreach(['Korean Head Spa','Aquatic Head Spa','Cysteine','Collagen'] as $base){
-  $q=$conn->prepare("SELECT MIN(price) lo,COUNT(*) n FROM services WHERE status='active' AND booking_availability='available' AND (service_name=? OR service_name LIKE ?)");$like=$base.' - %';$q->bind_param('ss',$base,$like);$q->execute();$row=$q->get_result()->fetch_assoc();
+ $bases=['Korean Head Spa','Aquatic Head Spa','Cysteine','Collagen'];
+ // One query for all four (lowest size price and how many sizes each has).
+ $q=$conn->prepare("SELECT base,MIN(price) lo,COUNT(*) n FROM (SELECT CASE WHEN position(' - ' in service_name)>0 THEN substr(service_name,1,position(' - ' in service_name)-1) ELSE service_name END base,price FROM services WHERE status='active' AND booking_availability='available') x WHERE base IN (?,?,?,?) GROUP BY base");
+ $q->bind_param('ssss',...$bases);$q->execute();$rows=[];foreach($q->get_result()->fetch_all(MYSQLI_ASSOC) as $row)$rows[$row['base']]=$row;
+ foreach($bases as $base){$row=$rows[$base]??null;
   if($row&&(int)$row['n']>0)$popular[]=['service_name'=>$base.(in_array($base,['Cysteine','Collagen'],true)?' treatment':''),'price'=>$row['lo'],'price_max'=>(int)$row['n']>1?1:null,'pricing_type'=>(int)$row['n']>1?'range':'fixed'];
  }
 }

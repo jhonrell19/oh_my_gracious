@@ -14,7 +14,7 @@ require_once __DIR__.'/sms.php';
 
 function gcashAutoReady($conn): bool {
     static $ready=null;
-    if($ready===null){try{$ready=(bool)facultyQuery($conn,"SELECT to_regclass('gcash_inbound') IS NOT NULL ok")[0]['ok'];}catch(Throwable){$ready=false;}}
+    if($ready===null){try{$ready=omgTableExists($conn,'gcash_inbound');}catch(Throwable){$ready=false;}}
     return $ready;
 }
 /** The owner account that auto-confirmations are recorded under (the database requires a salon reviewer). */

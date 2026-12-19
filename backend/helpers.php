@@ -84,13 +84,41 @@ function createLoginSession(array $user): array
     return ['status' => 'success', 'redirect' => $redirect];
 }
 
+/** All settings, loaded once per request (one query instead of one per setting). */
+function &omgSettingsCache(): ?array { static $cache = null; return $cache; }
 function getSetting(mysqli|PgMysqliConnection $conn, string $key, string $default = ''): string
 {
-    $stmt = $conn->prepare('SELECT setting_value FROM system_settings WHERE setting_key = ? LIMIT 1');
-    $stmt->bind_param('s', $key);
-    $stmt->execute();
-    $row = $stmt->get_result()->fetch_assoc();
-    return $row ? (string)$row['setting_value'] : $default;
+    $cache = &omgSettingsCache();
+    if ($cache === null) {
+        $cache = [];
+        $r = $conn->query('SELECT setting_key, setting_value FROM system_settings');
+        while ($row = $r->fetch_assoc()) $cache[(string)$row['setting_key']] = (string)$row['setting_value'];
+    }
+    return array_key_exists($key, $cache) ? $cache[$key] : $default;
+}
+
+/**
+ * Does this table exist? One query lists all tables in the schema; the list is cached for
+ * 5 minutes in the server's temp folder, so most pages run no check at all.
+ */
+function omgTableExists(mysqli|PgMysqliConnection $conn, string $table): bool
+{
+    static $tables = null;
+    if ($tables === null) {
+        $file = sys_get_temp_dir() . '/omg-tables-' . md5((string)env('SUPABASE_DB_HOST', '') . (string)env('SUPABASE_DB_SCHEMA', '') . (string)env('DB_NAME', '')) . '.json';
+        $cached = is_file($file) && filemtime($file) > time() - 300 ? json_decode((string)@file_get_contents($file), true) : null;
+        if (is_array($cached)) { $tables = $cached; }
+        else {
+            $tables = [];
+            $sql = $conn instanceof PgMysqliConnection
+                ? 'SELECT table_name FROM information_schema.tables WHERE table_schema=current_schema()'
+                : 'SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE()';
+            $r = $conn->query($sql);
+            while ($row = $r->fetch_assoc()) $tables[strtolower((string)($row['table_name'] ?? $row['TABLE_NAME'] ?? ''))] = true;
+            @file_put_contents($file, json_encode($tables), LOCK_EX);
+        }
+    }
+    return isset($tables[strtolower($table)]);
 }
 
 function setSetting(mysqli|PgMysqliConnection $conn, string $key, string $value, ?int $userId = null): void
@@ -98,6 +126,8 @@ function setSetting(mysqli|PgMysqliConnection $conn, string $key, string $value,
     $stmt = $conn->prepare('INSERT INTO system_settings (setting_key, setting_value, updated_by) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_by = VALUES(updated_by)');
     $stmt->bind_param('ssi', $key, $value, $userId);
     $stmt->execute();
+    $cache = &omgSettingsCache();
+    if ($cache !== null) $cache[$key] = $value;
 }
 
 function audit(mysqli|PgMysqliConnection $conn, string $action, ?string $entityType = null, ?int $entityId = null, array $details = []): void

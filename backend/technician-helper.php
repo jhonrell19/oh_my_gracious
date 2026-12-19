@@ -26,8 +26,7 @@ function technicianFeaturesReady(mysqli|PgMysqliConnection $conn): bool
 {
     static $ready = null;
     if ($ready !== null) return $ready;
-    try { $conn->query('SELECT 1 FROM technician_attendance LIMIT 1'); $ready = true; }
-    catch (Throwable $e) { $ready = false; }
+    try { $ready = omgTableExists($conn, 'technician_attendance'); } catch (Throwable $e) { $ready = false; }
     return $ready;
 }
 
