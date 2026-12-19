@@ -135,6 +135,21 @@ $cssVersion = @filemtime(__DIR__ . '/css/ar-tryon.css') ?: 1;
         <option value="square">Square</option>
       </select>
 
+      <div class="ctl-title"><span>Nail length</span></div>
+      <div class="length-seg" id="lengthSeg" role="group" aria-label="Nail length">
+        <button type="button" data-len="short" aria-pressed="false"><i class="len-ic s"></i>Short</button>
+        <button type="button" data-len="medium" aria-pressed="true"><i class="len-ic m"></i>Medium</button>
+        <button type="button" data-len="long" aria-pressed="false"><i class="len-ic l"></i>Long</button>
+        <select id="nailLength" aria-label="Nail length" hidden>
+          <option value="short">Short</option>
+          <option value="medium" selected>Medium</option>
+          <option value="long">Long</option>
+        </select>
+      </div>
+
+      <div class="ctl-title"><span>Salon designs</span><small id="designName2">None</small></div>
+      <div class="design-grid" id="designGrid" role="group" aria-label="Salon nail designs"></div>
+
       <div class="ctl-title"><span>Apply to</span><small>tap a finger for custom nails</small></div>
       <div class="finger-targets" id="fingerTargets" role="group" aria-label="Apply to which nails"></div>
 
@@ -161,6 +176,7 @@ $cssVersion = @filemtime(__DIR__ . '/css/ar-tryon.css') ?: 1;
             <option value="solid">Solid</option>
             <option value="french">French tip</option>
             <option value="ombre">Ombré</option>
+            <option value="design">Salon design</option>
           </select>
         </div>
         <div id="color2Wrap" class="hidden">

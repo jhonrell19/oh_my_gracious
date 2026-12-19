@@ -11,7 +11,9 @@ requireCustomer();
 verifyCsrf();
 
 const FINISHES = ['natural', 'glossy', 'matte', 'chrome', 'pearl', 'cateye', 'glitter', 'holo'];
-const ARTS     = ['solid', 'french', 'ombre'];
+const ARTS = ['solid', 'french', 'ombre', 'design'];
+const PATTERNS = ['rose-gold-flake','pearl-nude','twilight-ombre','pressed-floral','seafoam-wave','marble-ripple','gilded-wing','silver-french','amber-blossom','flora-gem','gold-marble'];
+const LENGTHS = ['short','medium','long'];
 const SHAPES   = ['natural', 'oval', 'almond', 'round', 'square', 'coffin', 'stiletto'];
 const MAX_DESIGNS_PER_USER = 200;
 
@@ -29,6 +31,8 @@ function cleanStyle($s): array
     if (($c = cleanHex($s['color2'] ?? null)) !== null) $o['color2'] = $c;
     if (isset($s['finish']) && in_array($s['finish'], FINISHES, true)) $o['finish'] = $s['finish'];
     if (isset($s['art'])    && in_array($s['art'], ARTS, true))        $o['art']    = $s['art'];
+    if (isset($s['pattern']) && in_array($s['pattern'], PATTERNS, true)) $o['pattern'] = $s['pattern'];
+    if (($o['art'] ?? '') === 'design' && !isset($o['pattern'])) $o['art'] = 'solid';
     return $o;
 }
 
@@ -74,6 +78,7 @@ if ($jsonRaw !== '') {
     $ai = is_array($d['ai'] ?? null) ? $d['ai'] : [];
     $canonical = [
         'v'         => 2,
+        'length'    => in_array($d['length'] ?? '', LENGTHS, true) ? $d['length'] : 'medium',
         'base'      => $base,
         'opacity'   => round(clampNum($d['opacity'] ?? 0.92, 0.35, 1.0, 0.92), 2),
         'overrides' => $overrides,

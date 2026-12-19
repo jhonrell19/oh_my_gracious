@@ -62,3 +62,18 @@
 
 /* OMG-HIDE-AR-DEVELOPER-CONTROLS: keep options in DOM for renderer, hide customer-only tuning/debug panels. */
 body .controls-panel details.ar-advanced-controls { display:none !important; }
+
+/* Nail length (Short / Medium / Long) */
+.length-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:#f6eee9;border:1px solid #eadcd6;border-radius:12px;padding:4px}
+.length-seg button{display:flex;align-items:center;justify-content:center;gap:7px;border:0;background:transparent;border-radius:9px;padding:9px 6px;font:inherit;font-size:.9rem;color:#5a4249;cursor:pointer}
+.length-seg button[aria-pressed="true"]{background:#fff;color:#5c2a3c;font-weight:700;box-shadow:0 1px 4px rgba(92,42,60,.15)}
+.len-ic{display:inline-block;width:9px;border-radius:5px 5px 3px 3px;background:linear-gradient(#d98a9b,#c46f84)}
+.len-ic.s{height:11px}.len-ic.m{height:16px}.len-ic.l{height:22px}
+
+/* Salon designs */
+.design-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:8px;padding:2px}
+.design-tile{display:flex;flex-direction:column;align-items:center;gap:4px;border:2px solid transparent;background:#fbf7f4;border-radius:12px;padding:6px 4px;cursor:pointer;font:inherit}
+.design-tile img{width:46px;height:76px;object-fit:cover;border-radius:22px 22px 14px 14px;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.design-tile .design-none{display:grid;place-items:center;width:46px;height:76px;border-radius:22px 22px 14px 14px;border:1.5px dashed #cdb7bd;color:#8a767c;font-size:.72rem}
+.design-tile small{font-size:.68rem;line-height:1.2;text-align:center;color:#5a4249}
+.design-tile[aria-pressed="true"]{border-color:#8e4b5f;background:#fff}
