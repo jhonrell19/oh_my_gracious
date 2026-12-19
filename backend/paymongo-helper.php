@@ -50,6 +50,9 @@ function createPaymongoCheckoutLocked(mysqli|PgMysqliConnection $conn, int $book
         if (!$p || !in_array($p['status'], ['To Pay','Pending Online Payment'], true)) {
             throw new RuntimeException('This payment cannot be collected.');
         }
+        if (($p['gateway'] ?? '') === 'paypal') {
+            throw new RuntimeException('A PayPal checkout is already open for this booking.');
+        }
         $s = $conn->prepare('SELECT *, TIMESTAMPDIFF(SECOND,created_at,NOW()) age_seconds FROM payment_checkout_requests WHERE booking_id=?');
         $s->bind_param('i', $bookingId); $s->execute(); $request = $s->get_result()->fetch_assoc();
         if ($request && $request['checkout_url']) {

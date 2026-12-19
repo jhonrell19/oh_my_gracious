@@ -13,5 +13,14 @@ function paymentIsVerified($conn,array $p,bool $allowSandbox=false): bool {
   if($mode!=='live'&&!($allowSandbox&&$mode==='test'))return false;
   return (bool)facultyQuery($conn,'SELECT event_key FROM payment_webhook_events WHERE booking_id=? AND payment_id=? AND amount_centavos IN (?,?)',[$id,(string)($p['reference_number']??''),(int)round((float)$p['amount']*100),paymentChargeCentavos((int)round((float)$p['amount']*100))]);
  }
+ if($gateway==='paypal'){
+  if(!omgTableExists($conn,'paypal_orders'))return false;
+  $o=facultyQuery($conn,"SELECT mode,amount_centavos FROM paypal_orders WHERE booking_id=? AND status='COMPLETED' AND capture_id=?",[$id,(string)($p['reference_number']??'')]);
+  if(!$o)return false;
+  $o=$o[0];
+  if($o['mode']!=='live'&&!$allowSandbox)return false;
+  $due=(int)round((float)$p['amount']*100);
+  return in_array((int)$o['amount_centavos'],[$due,paymentChargeCentavos($due),max(paymentChargeCentavos($due),min($due,max(100,(int)env('PAYPAL_TEST_CHARGE_CENTAVOS','2000'))))],true);
+ }
  return false;
 }

@@ -173,7 +173,7 @@ function omgBookingForEmail(mysqli|PgMysqliConnection $conn, int $bookingId): ?a
 
 function omgPaymentLabel(array $b): string
 {
-    $m = ['QRPH_VERIFIED' => 'QR Ph (GCash/Maya)', 'Cash' => 'Pay at the salon', 'GCash' => 'GCash (online)', 'PayMaya' => 'Maya (online)', 'Card' => 'Card (online)'];
+    $m = ['QRPH_VERIFIED' => 'QR Ph (GCash/Maya)', 'Cash' => 'Pay at the salon', 'GCash' => 'GCash (online)', 'PayMaya' => 'Maya (online)', 'Card' => 'Card (online)', 'PayPal' => 'PayPal (online)'];
     $method = $m[(string)($b['pay_method'] ?? '')] ?? (string)($b['pay_method'] ?? 'Pay at the salon');
     $status = (string)($b['pay_status'] ?? 'To Pay');
     return $method . ' · ' . ($status === 'To Pay' ? 'Not paid yet' : $status);
