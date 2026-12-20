@@ -21,9 +21,7 @@ try{
         if(!paymentIsVerified($conn,$paid)||($terms&&(int)$terms['deposit_centavos']+(int)$terms['balance_paid_cents']<(int)$terms['total_centavos']))throw new RuntimeException('A verified full payment is required before completion.');
     }
     if(in_array($action,['mark_paid','cancel','reject','no_show'],true)&&qrphOpenClaim($conn,$id))throw new RuntimeException('Review the submitted QR payment before changing this booking.');
-    if ($action==='no_show' && strtotime($b['booking_date'].' '.$b['booking_time'])>time()) {
-        throw new RuntimeException('No-show cannot be recorded before the appointment starts.');
-    }
+    // No Show may be recorded at any time (panel revision): staff decide when a customer is not coming.
     if (in_array($action,['cancel','reject'],true) && strtotime($b['booking_date'].' '.$b['booking_time'])<=time()) {
         throw new RuntimeException('Appointments that have started or passed cannot be cancelled or rejected. Use check-in, complete or no-show according to the appointment state.');
     }
