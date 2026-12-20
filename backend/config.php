@@ -60,12 +60,26 @@ function clientIp(): string
 {
     return clientIpFrom($_SERVER);
 }
-// On Render, prefer its externally advertised HTTPS URL over APP_URL so redirects
-// never expose the container's internal HTTP port (10000).
+// Production: use APP_URL when it is an HTTPS address (e.g. the custom domain https://ohmygracious.online);
+// otherwise fall back to Render's own HTTPS URL so redirects never expose the internal port (10000).
+$configuredUrl = (string)env('APP_URL', '');
 $appUrl = APP_ENV === 'production'
-    ? env('RENDER_EXTERNAL_URL', env('APP_URL', 'http://localhost/oh_my_gracious'))
-    : env('APP_URL', 'http://localhost/oh_my_gracious');
+    ? (str_starts_with($configuredUrl, 'https://') ? $configuredUrl : env('RENDER_EXTERNAL_URL', $configuredUrl ?: 'http://localhost/oh_my_gracious'))
+    : ($configuredUrl ?: 'http://localhost/oh_my_gracious');
 define('APP_URL', rtrim((string)$appUrl, '/'));
+
+// One address for visitors: page visits on another host (e.g. the old onrender.com address) move to APP_URL,
+// so sign-in cookies are never split between two domains. Webhooks and non-GET requests are left alone.
+if (APP_ENV === 'production' && PHP_SAPI !== 'cli' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+    $canonHost = strtolower((string)parse_url(APP_URL, PHP_URL_HOST));
+    $reqHost = strtolower((string)preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
+    $reqPath = (string)($_SERVER['REQUEST_URI'] ?? '/');
+    if ($canonHost !== '' && $reqHost !== '' && $reqHost !== $canonHost && str_ends_with($reqHost, '.onrender.com')
+        && !str_starts_with($reqPath, '/webhooks/') && !str_starts_with($reqPath, '/health')) {
+        header('Location: ' . APP_URL . $reqPath, true, 301);
+        exit;
+    }
+}
 define('APP_TIMEZONE', env('APP_TIMEZONE', 'Asia/Manila'));
 date_default_timezone_set((string)APP_TIMEZONE);
 
