@@ -61,4 +61,4 @@ $popular=[];if(!$next){
   <a class="btn primary" href="ar-3d-nails.php">Try it on your hand</a>
 </aside>
 </div>
-</main><script src="js/site-ui.js?v=5" defer></script><script src="js/booking-notifications.js?v=2" defer></script></body></html>
+</main><script src="js/site-ui.js?v=6" defer></script><script src="js/booking-notifications.js?v=2" defer></script></body></html>

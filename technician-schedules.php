@@ -92,4 +92,4 @@ $fmt=fn($t)=>date('g:i A',strtotime((string)$t));
 <div class="record-actions"><?php if($info['manual']):?><button class="btn ghost" name="action" value="reset_day" formnovalidate>Use usual hours</button><span class="spacer"></span><?php endif;?><button type="button" class="btn ghost" data-close-dialog>Cancel</button><button class="btn primary">Save day</button></div></form></dialog>
 <?php endforeach;?>
 <?php endif;?>
-</main><script src="js/record-dialogs.js?v=2" defer></script><script src="js/site-ui.js?v=3" defer></script></body></html>
+</main><script src="js/record-dialogs.js?v=2" defer></script><script src="js/site-ui.js?v=6" defer></script></body></html>

@@ -27,4 +27,4 @@ $bookUrl=fn(int $id)=>$isCustomer?'booking.php?inspiration='.$id:'login.html#reg
 <?php endforeach;?>
 <?php endif;?>
 </main>
-<script src="js/record-dialogs.js?v=2" defer></script><script src="js/site-ui.js?v=5" defer></script></body></html>
+<script src="js/record-dialogs.js?v=2" defer></script><script src="js/site-ui.js?v=6" defer></script></body></html>

@@ -133,4 +133,4 @@ $range=fn($l)=>date('M j',strtotime((string)$l['start_date'])).(!empty($l['start
 <div class="field"><label for="lvNote">Reason <span class="optional">optional</span></label><input id="lvNote" name="note" maxlength="240"></div></fieldset>
 <div class="form-actions"><button class="btn primary">Add approved leave</button></div></form>
 </div>
-</main><script src="js/record-dialogs.js?v=2" defer></script><script src="js/site-ui.js?v=3" defer></script></body></html>
+</main><script src="js/record-dialogs.js?v=2" defer></script><script src="js/site-ui.js?v=6" defer></script></body></html>

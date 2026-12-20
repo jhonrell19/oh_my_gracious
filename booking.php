@@ -692,7 +692,7 @@ filterServices();
 updateSummary();
 </script>
 <?php endif; ?>
-<script src="js/site-ui.js?v=5" defer></script><script src="js/booking-wizard.js?v=2" defer></script></body><script>
+<script src="js/site-ui.js?v=6" defer></script><script src="js/booking-wizard.js?v=2" defer></script></body><script>
 function goBack() {
     if (window.history.length > 1) {
         window.history.back();

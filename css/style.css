@@ -3503,3 +3503,24 @@ body{background-color:#f1e7e2;background-image:linear-gradient(rgba(241,231,226,
 /* PayPal button */
 .btn.paypal{background:#ffc439;color:#111;border-color:#f2b400;font-weight:700}
 .btn.paypal:hover{background:#f2b400}
+
+/* Appointment action menu: fixed list, greyed when not available */
+.action-stack .action-group-label{margin:.35rem 0 .1rem;font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:#8a767c}
+.action-stack .action-group-label:first-child{margin-top:0}
+.btn.is-unavailable,.btn.is-unavailable:hover{opacity:.45;cursor:not-allowed;background:transparent;box-shadow:none}
+
+/* Full report */
+.report-page .eyebrow{margin:0;font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:#8e4b5f;font-weight:700}
+.report-h{display:flex;align-items:center;gap:.6rem}
+.report-num{display:inline-grid;place-items:center;width:1.6rem;height:1.6rem;border-radius:50%;background:#5c2a3c;color:#fff;font-size:.8rem;font-weight:700;flex:none}
+.report-meta{margin:.6rem 0 0;padding:.55rem .8rem;border-radius:10px;background:#f6eee9;font-size:.88rem}
+.quick-ranges{align-items:center}
+.report-table{width:100%;border-collapse:collapse}
+.report-table th{font-size:.74rem;text-transform:uppercase;letter-spacing:.06em;color:#7a6168;text-align:left;border-bottom:1px solid #eadcd6;padding:.5rem .6rem}
+.report-table td{padding:.5rem .6rem;border-bottom:1px solid #f1e7e3}
+.report-table .num{text-align:right;font-variant-numeric:tabular-nums}
+.report-total td{font-weight:700;border-top:2px solid #eadcd6;border-bottom:0}
+.report-note{margin-top:.8rem}
+.report-split{align-items:start}
+@media print{.navbar,.salon-nav,.report-filters form,.quick-ranges,.page-heading .btn{display:none!important}.panel{break-inside:avoid;box-shadow:none;border:1px solid #ddd}}
+.report-split>.panel{margin-top:0}

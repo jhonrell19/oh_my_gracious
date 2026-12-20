@@ -259,5 +259,5 @@ $cssVersion = @filemtime(__DIR__ . '/css/ar-tryon.css') ?: 1;
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.all.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
 <script src="js/ar-3d-nails.js?v=<?= (int)$jsVersion ?>"></script>
-<script src="js/site-ui.js?v=5" defer></script></body>
+<script src="js/site-ui.js?v=6" defer></script></body>
 </html>

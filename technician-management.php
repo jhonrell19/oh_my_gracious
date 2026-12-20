@@ -84,8 +84,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     $act = (string)$_POST['action']; $tid = (int)($_POST['technician_id'] ?? 0);
     try {
         require_once __DIR__.'/backend/security.php';
-        try { confirmPassword($conn, (int)$_SESSION['user_id'], (string)($_POST['owner_password'] ?? '')); }
-        catch (Throwable $e) { throw new DomainException('Your own password was not correct. Enter it to confirm login changes.'); }
+        if (in_array($act, ['create_login', 'reset_login'], true)) {      // password set/changed: owner's authenticator code
+            try { confirmOwnerCode($conn, (int)$_SESSION['user_id'], (string)($_POST['owner_code'] ?? '')); }
+            catch (Throwable $e) { throw new DomainException('Your authenticator code was wrong or already used. Wait for the next code and try again.'); }
+        } else {
+            try { confirmPassword($conn, (int)$_SESSION['user_id'], (string)($_POST['owner_password'] ?? '')); }
+            catch (Throwable $e) { throw new DomainException('Your own password was not correct. Enter it to confirm login changes.'); }
+        }
         $conn->begin_transaction();
         $t = facultyQuery($conn, 'SELECT id,full_name,user_id FROM technicians WHERE id=? FOR UPDATE', [$tid])[0] ?? null;
         if (!$t) throw new DomainException('Technician not found.');
@@ -184,7 +189,8 @@ $techs = $conn->query(
         <?php endif; ?>
             <div class="field"><label for="lm<?=$lid?>">Mobile number <span class="optional">for text alerts</span></label><input id="lm<?=$lid?>" type="tel" name="phone" inputmode="numeric" placeholder="09XXXXXXXXX" value="<?=h($lr['phone_number']?preg_replace('/^\+63/','0',(string)$lr['phone_number']):'')?>"></div>
             <div class="field"><label for="lp<?=$lid?>"><?=$lr['user_id']?'New password':'Temporary password'?></label><input id="lp<?=$lid?>" type="password" name="password" <?=$lr['user_id']?'':'required'?> autocomplete="new-password" data-password-rules data-min="12"><p class="field-help">Give it to them in person. They cannot change it themselves; the owner sets staff passwords.</p></div>
-            <div class="field"><label for="lo<?=$lid?>">Your password <span class="optional">to confirm</span></label><input id="lo<?=$lid?>" type="password" name="owner_password" required autocomplete="current-password"></div>
+            <div class="field"><label for="lc<?=$lid?>">Your authenticator code <span class="optional">to set a password</span></label><input id="lc<?=$lid?>" name="owner_code" inputmode="numeric" maxlength="32" autocomplete="one-time-code" placeholder="6-digit code"></div>
+            <?php if ($lr['user_id']): ?><div class="field"><label for="lo<?=$lid?>">Your password <span class="optional">to save the number, suspend or reactivate</span></label><input id="lo<?=$lid?>" type="password" name="owner_password" autocomplete="current-password"></div><?php endif; ?>
         </div>
         <div class="record-actions">
         <?php if ($lr['user_id']): ?>
@@ -341,7 +347,7 @@ $techs = $conn->query(
     </div>
 </main>
 
-<script src="js/site-ui.js?v=5" defer></script>
+<script src="js/site-ui.js?v=6" defer></script>
 <script src="js/record-dialogs.js?v=2" defer></script><script src="js/password-strength.js?v=1" defer></script>
 </body>
 </html>

@@ -33,7 +33,8 @@ function requireLogin(bool $allowMfaSetup = false): void
     }
     $_SESSION['last_active_at']=time();
     header('Cache-Control: no-store, private');
-    if($staff && !$allowMfaSetup && (empty($security['totp_secret']) || empty($_SESSION['mfa_verified'])))redirectTo('staff-security.php');
+    // Two-factor: owner and technicians. The front desk (receptionist) signs in with a password only (panel revision).
+    if(in_array($user['role'],['super_admin','technician'],true) && !$allowMfaSetup && (empty($security['totp_secret']) || empty($_SESSION['mfa_verified'])))redirectTo('staff-security.php');
 
 }
 

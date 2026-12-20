@@ -97,5 +97,5 @@ if ($_SESSION["role"] !== "user") {
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
 <script src="js/ar-camera.js"></script>
 
-<script src="js/site-ui.js?v=5" defer></script></body>
+<script src="js/site-ui.js?v=6" defer></script></body>
 </html>
