@@ -9,6 +9,6 @@ $bid = (int)($_GET['booking_id'] ?? 0);
 $token = (string)($_GET['token'] ?? '');
 if ($bid <= 0 || !preg_match('/^[A-Z0-9]{5,40}$/', $token)) redirectTo('booking-history.php?error=' . urlencode('Missing PayPal details.'));
 $r = paypalCaptureForBooking($conn, $bid, (int)$_SESSION['user_id'], $token);
-if ($r === 'paid' || $r === 'already') redirectTo('receipt.php?id=' . $bid . '&paid=paypal');
+if ($r === 'paid' || $r === 'already') redirectTo('booking-history.php?paid=' . $bid);
 if ($r === 'pending') redirectTo('booking-history.php?error=' . urlencode('PayPal is still processing this payment. It will be marked paid automatically. Please do not pay again.'));
 redirectTo('booking-history.php?error=' . urlencode($r));

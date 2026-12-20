@@ -48,7 +48,7 @@ const DESIGNS = [
   { id: 'gilded-wing', name: 'Gilded Wing', set: 'Gilded Chrome & Floral' },
   { id: 'silver-french', name: 'Silver French', set: 'Gilded Chrome & Floral' },
   { id: 'amber-blossom', name: 'Amber Blossom', set: 'Gilded Chrome & Floral' },
-  { id: 'flora-gem', name: '3D Flora Gem', set: 'Gilded Chrome & Floral' },
+  { id: 'flora-gem', name: 'Flora Gem', set: 'Gilded Chrome & Floral' },
   { id: 'gold-marble', name: 'Gold Marble', set: 'Gilded Chrome & Floral' }
 ];
 const designImages = {};

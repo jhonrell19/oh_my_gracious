@@ -21,14 +21,14 @@ $s = $conn->prepare("SELECT b.id,b.service_type,b.booking_date,b.booking_time,b.
     FROM bookings b JOIN payments p ON p.booking_id=b.id WHERE b.id=? AND b.user_id=?");
 $s->bind_param('ii', $id, $_SESSION['user_id']); $s->execute(); $b = $s->get_result()->fetch_assoc();
 if (!$b) redirectTo('booking-history.php?error=' . urlencode('Booking not found.'));
-if ($b['p_status'] === 'Paid') redirectTo('receipt.php?id=' . $id);
+if ($b['p_status'] === 'Paid') redirectTo('booking-history.php?paid=' . $id);
 
 $open = in_array($b['status'], ['Pending', 'Approved'], true) && in_array($b['p_status'], ['To Pay', 'Pending Online Payment'], true)
     && empty($b['amount_is_estimate']) && strtotime($b['booking_date'] . ' ' . $b['booking_time']) > time();
 $claim = qrphLatestClaim($conn, $id);
 $gw = (string)$b['p_gateway'];
 // Once one online method has started, only that one is offered (prevents paying twice).
-$hasPaymongoSession = (bool)facultyQuery($conn, 'SELECT 1 FROM payment_checkout_requests WHERE booking_id=?', [$id]);
+$hasPaymongoSession = (bool)facultyQuery($conn, 'SELECT 1 FROM payment_checkout_requests WHERE booking_id=? AND checkout_url IS NOT NULL', [$id]);
 $opts = [
     'paymongo' => $open && paymongoEnabled() && in_array($gw, ['manual', 'paymongo'], true) && !$claim,
     'paypal'   => $open && paypalEnabled($conn) && in_array($gw, ['manual', 'paypal'], true) && !$hasPaymongoSession && !$claim,
@@ -40,6 +40,7 @@ $cancelUntil = customerCancelDeadline($conn, $b);
 ?><!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pay online | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=pref1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"></head><body>
 <?php require __DIR__ . '/includes/customer-nav.php'; ?>
 <main class="page-wrap narrow pay-online">
+<?php if (!empty($_GET['error'])): ?><div class="alert error"><?= h((string)$_GET['error']) ?></div><?php endif; ?>
 <?php if (isset($_GET['new'])): ?><div class="alert success">Booking #<?= $id ?> received. Choose how to pay below.</div><?php endif; ?>
 <div class="page-heading"><div><p class="eyebrow">Pay online</p><h1>Choose a payment method</h1></div></div>
 <section class="panel pay-summary">

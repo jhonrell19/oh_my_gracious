@@ -9,7 +9,7 @@ $s=$conn->prepare("SELECT b.id,b.service_type,b.amount,b.status,p.status payment
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 
 if ($booking['payment_status'] === 'Paid') {
-    header('Location: receipt.php?id=' . $bid);
+    header('Location: booking-history.php?paid=' . $bid);
     exit;
 }
 ?>

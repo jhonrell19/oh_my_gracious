@@ -18,7 +18,7 @@ expectSame(allowedCustomerCancellation($booking,15,$made+15*60),false,'15 minute
 expectSame(allowedCustomerCancellation(array_merge($booking,['created_at'=>'2026-11-22 14:55:00']),15,$start),false,'never once the appointment starts');
 expectSame(customerCancelUntil(array_merge($booking,['created_at'=>'2026-11-22 14:55:00']),15),$start,'window ends at start if sooner');
 expectSame(allowedCustomerCancellation(array_merge($booking,['status'=>'Checked-in']),15,$made+60),false,'check-in protected');
-expectSame(allowedCustomerCancellation(array_merge($booking,['payment_status'=>'Paid']),15,$made+60),true,'paid can cancel in window (refund flagged)');
+expectSame(allowedCustomerCancellation(array_merge($booking,['payment_status'=>'Paid']),15,$made+60),false,'paid: cancel hidden');
 expectSame(allowedCustomerCancellation(array_merge($booking,['payment_status'=>'Refund Required']),15,$made+60),false,'refund state blocked');
 expectSame(customerBookingLimitError(0,0),null,'first booking allowed');
 expectSame(customerBookingLimitError(2,4),null,'under both caps allowed');

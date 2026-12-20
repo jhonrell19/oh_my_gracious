@@ -216,7 +216,7 @@ function httpPostJson(string $url, array $payload, array $headers = [], ?array $
         $message = is_array($data)
             ? (string)($data['errors'][0]['detail'] ?? $data['message'] ?? 'External request failed.')
             : ($error !== '' ? $error : 'External request failed.');
-        throw new RuntimeException($message);
+        throw new RuntimeException($message, $code);   // HTTP status kept as the error code
     }
     return $data;
 }

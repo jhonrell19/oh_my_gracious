@@ -19,5 +19,7 @@ try {
     exit;
 } catch (Throwable $e) {
     error_log('PayMongo checkout: ' . $e->getMessage());
-    redirectTo('booking-history.php?error=' . urlencode('Checkout could not be opened. Please retry from Booking History. If this persists, contact the salon; do not create another booking to retry payment.'));
+    // Stay on the payment page so the customer can pick another method right away.
+    if ($e->getMessage() === 'PAYMONGO_REFUSED') redirectTo('pay-online.php?id=' . $bookingId . '&error=' . urlencode('GCash / Maya / card through PayMongo is not available right now. Please choose another payment method below.'));
+    redirectTo('pay-online.php?id=' . $bookingId . '&error=' . urlencode('PayMongo could not be opened just now. Please try again in a moment, or contact the salon. Do not make another booking to retry payment.'));
 }

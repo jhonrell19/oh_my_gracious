@@ -53,13 +53,13 @@ try{
         case 'approve':$u=$conn->prepare("UPDATE bookings SET status='Approved',approved_by=? WHERE id=? AND status='Pending'");$u->bind_param('ii',$uid,$id);break;
         case 'reject':$u=$conn->prepare("UPDATE bookings SET status='Rejected' WHERE id=? AND status IN ('Pending','Approved')");$u->bind_param('i',$id);$release=true;break;
         case 'cancel':$u=$conn->prepare("UPDATE bookings SET status='Cancelled' WHERE id=? AND status IN ('Pending','Approved')");$u->bind_param('i',$id);$release=true;break;
-        case 'no_show':$u=$conn->prepare("UPDATE bookings SET status='No-show' WHERE id=? AND status='Approved'");$u->bind_param('i',$id);$release=true;break;
-        case 'check_in':$u=$conn->prepare("UPDATE bookings SET status='Checked-in',checked_in_by=?,check_in_at=NOW() WHERE id=? AND status='Approved'");$u->bind_param('ii',$uid,$id);break;
+        case 'no_show':$u=$conn->prepare("UPDATE bookings SET status='No-show' WHERE id=? AND status IN ('Pending','Approved')");$u->bind_param('i',$id);$release=true;break;
+        case 'check_in':$u=$conn->prepare("UPDATE bookings SET status='Checked-in',checked_in_by=?,check_in_at=NOW(),approved_by=COALESCE(approved_by,?) WHERE id=? AND status IN ('Pending','Approved')");$u->bind_param('iii',$uid,$uid,$id);break;
         case 'complete':$u=$conn->prepare("UPDATE bookings SET status='Completed',completed_by=?,completed_at=NOW() WHERE id=? AND status='Checked-in'");$u->bind_param('ii',$uid,$id);break;
         case 'mark_paid':$u=$conn->prepare("UPDATE bookings SET payment_status='Paid' WHERE id=? AND payment_status<>'Paid' AND status IN ('Approved','Checked-in','Completed')");$u->bind_param('i',$id);break;
     }
     $u->execute();$changed=$u->affected_rows>0;
-    if(!$changed){$conn->rollback();redirectTo('admin-bookings.php?error='.urlencode('That action is not valid for the booking\'s current status.'));}
+    if(!$changed){$conn->rollback();$why=['approve'=>'Only pending requests can be approved','check_in'=>'Only pending or approved appointments can be checked in','no_show'=>'Only pending or approved appointments can be marked as no-show','reject'=>'Only pending or approved appointments can be rejected','cancel'=>'Only pending or approved appointments can be cancelled','complete'=>'Check the customer in first','mark_paid'=>'This booking is already paid or can\'t be paid at the salon'][$action]??'That action does not fit this booking';redirectTo('admin-bookings.php?error='.urlencode($why.'. Booking #'.$id.' is '.strtolower((string)$b['status']).'.'));}
     if($release)releaseBookingCapacity($conn,$id);
     if(in_array($action,['reject','cancel'],true)&&$reasonText!==''){try{$r=$conn->prepare('UPDATE bookings SET status_reason=? WHERE id=?');$r->bind_param('si',$reasonText,$id);$r->execute();}catch(Throwable $ignored){}}
     if(in_array($action,['reject','cancel','no_show'],true)){$p=$conn->prepare("UPDATE payments SET status=CASE WHEN status='Paid' THEN status ELSE 'Cancelled' END WHERE booking_id=?");$p->bind_param('i',$id);$p->execute();if($b['payment_status']!=='Paid'){$q=$conn->prepare("UPDATE bookings SET payment_status='Cancelled' WHERE id=?");$q->bind_param('i',$id);$q->execute();}}

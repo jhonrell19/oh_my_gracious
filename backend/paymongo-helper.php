@@ -107,9 +107,29 @@ function createPaymongoCheckoutLocked(mysqli|PgMysqliConnection $conn, int $book
         }
         // Persist request and key before any network call. Retry uses identical body/key.
         $conn->commit();
-        $response = httpPostJson('https://api.paymongo.com/v2/checkout_sessions',
-            json_decode($request['request_json'], true, 512, JSON_THROW_ON_ERROR), [],
-            [PAYMONGO_SECRET_KEY, ''], $request['request_key']);
+        $body = json_decode($request['request_json'], true, 512, JSON_THROW_ON_ERROR);
+        try {
+            $response = httpPostJson('https://api.paymongo.com/v2/checkout_sessions', $body, [], [PAYMONGO_SECRET_KEY, ''], $request['request_key']);
+        } catch (RuntimeException $v2) {
+            // Some PayMongo accounts are not on Checkout v2 yet: retry once on v1 (same body, same idempotency key).
+            if ($v2->getCode() < 400 || $v2->getCode() >= 500) throw $v2;
+            error_log('PayMongo v2 refused (' . $v2->getCode() . ': ' . $v2->getMessage() . '); trying v1. Methods: ' . implode(',', paymongoMethodTypes()));
+            try {
+                $response = httpPostJson('https://api.paymongo.com/v1/checkout_sessions', $body, [], [PAYMONGO_SECRET_KEY, ''], $request['request_key'] . '-v1');
+            } catch (RuntimeException $v1) {
+                if ($v1->getCode() >= 400 && $v1->getCode() < 500) {
+                    // PayMongo definitely refused (no checkout exists): release the booking so PayPal / QR Ph stay available.
+                    error_log('PayMongo v1 refused (' . $v1->getCode() . ': ' . $v1->getMessage() . ').');
+                    $conn->begin_transaction();
+                    $s = $conn->prepare('DELETE FROM payment_checkout_requests WHERE booking_id=? AND checkout_url IS NULL'); $s->bind_param('i', $bookingId); $s->execute();
+                    $s = $conn->prepare("UPDATE payments SET gateway='manual',method='Online',status='To Pay',reference_number=NULL WHERE booking_id=? AND gateway='paymongo' AND status='Pending Online Payment'"); $s->bind_param('i', $bookingId); $s->execute();
+                    $s = $conn->prepare("UPDATE bookings SET payment_method='Online',payment_status='To Pay',payment_reference=NULL WHERE id=? AND payment_status='Pending Online Payment'"); $s->bind_param('i', $bookingId); $s->execute();
+                    $conn->commit();
+                    throw new RuntimeException('PAYMONGO_REFUSED', 0, $v1);
+                }
+                throw $v1;
+            }
+        }
         $data = $response['data'] ?? [];
         $session = (string)($data['id'] ?? '');
         $url = (string)($data['attributes']['checkout_url'] ?? '');
