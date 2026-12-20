@@ -1,5 +1,9 @@
 Options -Indexes
 RewriteEngine On
+# Old Render address -> the salon's domain for plain pages (PHP pages redirect themselves in backend/config.php).
+RewriteCond %{HTTP_HOST} \.onrender\.com$ [NC]
+RewriteCond %{REQUEST_METHOD} =GET
+RewriteRule ^(|login/?|[A-Za-z0-9_-]+\.html)$ https://ohmygracious.online/$1 [R=301,L,QSA]
 RewriteRule ^login/?$ login.html [END]
 
 <FilesMatch "(?i)(^\.|\.(sql|log|md|zip|bak|ini|lock|enc|env|pem|key)$|^composer\.json$|^BUILD_MANIFEST\.txt$|^INSTALL_FIRST\.txt$)">
