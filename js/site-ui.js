@@ -302,3 +302,21 @@ window.addEventListener('pageshow', () => document.querySelectorAll('form[data-s
     f.requestSubmit();
   });
 })();
+
+/* Customer cancel window: live countdown; the Cancel button disappears when the window closes. */
+(() => {
+  const forms = [...document.querySelectorAll('form.cancel-window[data-cancel-until]')];
+  if (!forms.length) return;
+  const skew = Date.now() / 1000 - (Number(document.documentElement.dataset.serverNow) || Date.now() / 1000);
+  const tick = () => {
+    const now = Date.now() / 1000 - skew;
+    forms.forEach(f => {
+      if (!f.isConnected) return;
+      const left = Math.floor(Number(f.dataset.cancelUntil) - now);
+      if (left <= 0) { const n = document.createElement('span'); n.className = 'field-help'; n.textContent = 'Cancellation closed.'; f.replaceWith(n); return; }
+      const m = Math.floor(left / 60), s = left % 60;
+      f.querySelector('.cancel-timer').textContent = left > 3600 ? '' : `Cancel within ${m}:${String(s).padStart(2, '0')}`;
+    });
+  };
+  tick(); setInterval(tick, 1000);
+})();

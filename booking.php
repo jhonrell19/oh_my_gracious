@@ -267,17 +267,17 @@ function servicePriceText(array $service): string
             <section>
                 <h2>4. Payment</h2>
                 <input type="hidden" name="payment_method" value="Cash">
-                <div class="payment-option static-payment">
-                    <span>
-                        <strong>Pay at the salon or online</strong>
-                        <small>Submit your appointment first. To confirm it faster, pay a fixed-price booking online right away from Booking History; staff verify the payment and confirm your booking. Or pay at the salon. Services with estimated prices are paid at the salon after the final price is confirmed.</small>
-                    </span>
+                <div class="pay-choice" role="radiogroup" aria-label="How will you pay?">
+                    <label class="pay-choice-card"><input type="radio" name="pay_choice" value="salon" checked>
+                        <span><strong>Pay at Salon</strong><small>Pay in cash or by card when you arrive.</small></span></label>
+                    <label class="pay-choice-card" id="payOnlineCard"><input type="radio" name="pay_choice" value="online" id="payOnlineRadio">
+                        <span><strong>Pay Online</strong><small>Pay right after booking with GCash, Maya, card or PayPal.</small></span></label>
                 </div>
+                <p class="field-help" id="payOnlineNote" hidden>Online payment isn't available for services with estimated prices. They are paid at the salon after the final price is confirmed.</p>
             <div class="alert info checkout-policy">
     <strong>Cancellation and payment policy:</strong>
-    Customers may cancel until <?= (int)$cancelCutoff ?>
-    minutes before their appointment.
-    Ongoing appointments cannot be cancelled online.
+    You can cancel within <?= (int)$cancelCutoff ?> minutes after booking (before the appointment starts).
+    After that, contact the salon. Online payments for bookings cancelled in time are refunded by the salon.
 </div>
 
 <?php if($depositEnabled):?><p class="alert info">Online deposit: up to ₱<?=number_format($depositAmount/100,2)?>, deducted from your service total. For a lower-priced booking, pay the full total. Any remaining balance is collected at the salon. Estimated services are paid at the salon.</p><?php endif;?>
@@ -307,8 +307,8 @@ function servicePriceText(array $service): string
         <dt>Inspiration</dt>
         <dd id="reviewDesign"></dd>
 
-        <dt>Payment method</dt>
-        <dd>Pay at Salon</dd>
+        <dt>Payment</dt>
+        <dd id="reviewPayment">Pay at Salon</dd>
 
         <dt>Notes</dt>
         <dd id="reviewNotes"></dd>
@@ -536,6 +536,15 @@ function filterServices() {
 }
 
 checks.forEach(check => check.addEventListener('change', updateSummary));
+// Estimated-price services can't be paid online: lock the choice to Pay at Salon.
+function syncPayChoice() {
+    const estimate = checks.some(c => c.checked && c.dataset.pricingType === 'range');
+    const radio = document.getElementById('payOnlineRadio'); if (!radio) return;
+    radio.disabled = estimate; document.getElementById('payOnlineCard').classList.toggle('is-disabled', estimate);
+    document.getElementById('payOnlineNote').hidden = !estimate;
+    if (estimate && radio.checked) document.querySelector('input[name="pay_choice"][value="salon"]').checked = true;
+}
+checks.forEach(check => check.addEventListener('change', syncPayChoice)); syncPayChoice();
 quantities.forEach(input => input.addEventListener('input', updateSummary));
 dateEl.addEventListener('change', loadTimes);
 technicianEl?.addEventListener('change',loadTimes);
@@ -601,6 +610,9 @@ function fillBookingReview() {
 
     const notes = bookingForm.querySelector('[name="notes"]').value.trim();
     reviewText('reviewNotes', notes || 'None');
+    const online = document.querySelector('input[name="pay_choice"]:checked')?.value === 'online';
+    reviewText('reviewPayment', online ? 'Pay Online — you will choose GCash, Maya, card or PayPal next' : 'Pay at Salon');
+    confirmBookingButton.textContent = online ? 'Confirm and pay' : 'Confirm booking';
 
     reviewText('reviewTotalLabel', totalLabel.textContent);
     reviewText('reviewTotal', totalEl.textContent);
@@ -681,7 +693,7 @@ window.addEventListener('pageshow', () => {
     bookingConfirmed = false;
     bookingSubmitting = false;
     confirmBookingButton.disabled = false;
-    confirmBookingButton.textContent = 'Confirm Booking';
+    confirmBookingButton.textContent = document.querySelector('input[name="pay_choice"]:checked')?.value === 'online' ? 'Confirm and pay' : 'Confirm booking';
     editBookingButton.disabled = false;
     reviewButton.disabled = false;
 

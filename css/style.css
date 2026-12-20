@@ -3524,3 +3524,27 @@ body{background-color:#f1e7e2;background-image:linear-gradient(rgba(241,231,226,
 .report-split{align-items:start}
 @media print{.navbar,.salon-nav,.report-filters form,.quick-ranges,.page-heading .btn{display:none!important}.panel{break-inside:avoid;box-shadow:none;border:1px solid #ddd}}
 .report-split>.panel{margin-top:0}
+/* Customer cancel countdown + Pay online page */
+.cancel-window{display:flex;flex-direction:column;gap:.25rem;align-items:flex-start}
+.cancel-timer{font-size:.75rem;color:#8a2626;font-variant-numeric:tabular-nums}
+.pay-online .eyebrow{margin:0;font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:#8e4b5f;font-weight:700}
+.pay-summary dl{display:grid;gap:.6rem;margin:0}
+.pay-summary dl>div{display:flex;justify-content:space-between;gap:1rem;border-bottom:1px solid #f1e7e3;padding-bottom:.5rem}
+.pay-summary dl>div:last-child{border:0;padding:0}
+.pay-summary dt{color:#7a6168}.pay-summary dd{margin:0;font-weight:600;text-align:right}
+.pay-amount{font-size:1.4rem;color:#5c2a3c}
+.pay-methods{display:grid;gap:.8rem;margin:1rem 0}
+.pay-method{margin:0}
+.pay-method>button,a.pay-method{display:grid;gap:.3rem;width:100%;text-align:left;padding:1rem 1.1rem;border:1.5px solid #eadcd6;border-radius:14px;background:#fff;cursor:pointer;font:inherit;color:inherit;text-decoration:none;transition:border-color .15s,box-shadow .15s}
+.pay-method>button:hover,a.pay-method:hover{border-color:#8e4b5f;box-shadow:0 4px 14px rgba(92,42,60,.12)}
+.pay-method strong{font-size:1.02rem}.pay-method small{color:#7a6168}
+.pm-badges{display:flex;gap:.35rem}
+.pm{font-size:.68rem;font-weight:800;padding:.2rem .5rem;border-radius:6px;letter-spacing:.02em}
+.pm.gcash{background:#e6f0ff;color:#0a5bd8}.pm.maya{background:#e7f8ee;color:#0b8a4a}.pm.card{background:#f1eef6;color:#4a3c66}.pm.paypal{background:#fff4d1;color:#003087}.pm.qr{background:#f6eee9;color:#5c2a3c}
+.pay-foot{margin-top:1rem}
+.pay-choice{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem;margin:.5rem 0}
+.pay-choice-card{display:flex;gap:.7rem;align-items:flex-start;padding:1rem;border:1.5px solid #eadcd6;border-radius:14px;background:#fff;cursor:pointer}
+.pay-choice-card input{margin-top:.25rem;accent-color:#8e4b5f}
+.pay-choice-card span{display:grid;gap:.2rem}.pay-choice-card small{color:#7a6168}
+.pay-choice-card:has(input:checked){border-color:#8e4b5f;box-shadow:0 0 0 3px rgba(142,75,95,.12)}
+.pay-choice-card.is-disabled{opacity:.5;cursor:not-allowed}
