@@ -43,7 +43,7 @@ function qrphFailure(Throwable $e,string $page): never {
  */
 function paymentDisplay(string $method, string $status, ?array $claim, bool $staff): array
 {
-    $m = $method === 'Cash' ? 'Pay at salon' : ($method === 'QRPH_VERIFIED' ? 'QR Ph' : $method);
+    $m = $method === 'Cash' ? 'Pay at salon' : ($method === 'QRPH_VERIFIED' ? 'QR Ph' : ($method === 'Online' ? 'Pay online' : $method));
     if ($status === 'To Pay' && $claim) {
         if ($claim['status'] === 'submitted') return ['QR Ph', $staff ? 'Paid by customer, to check' : 'Sent, waiting for salon check'];
         if ($claim['status'] === 'rejected') return ['QR Ph', $staff ? 'Payment not found' : 'Payment not found, see note'];

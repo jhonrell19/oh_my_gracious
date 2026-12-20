@@ -20,12 +20,26 @@ function coveredTimesForDuration(array $activeSlots,string $start,int $durationM
     }
     return $times;
 }
-function allowedCustomerCancellation(array $booking,int $cutoffMinutes,int $now): bool
+/**
+ * Customers may cancel only within $windowMinutes after making the booking (panel revision: 15 minutes),
+ * and never once the appointment has started or been checked in. Paid bookings may be cancelled in the
+ * window; the payment is then flagged "Refund Required" for staff.
+ */
+function allowedCustomerCancellation(array $booking,int $windowMinutes,int $now): bool
 {
     if(!in_array((string)($booking['status']??''),['Pending','Approved'],true))return false;
-    if(!in_array((string)($booking['payment_status']??''),['To Pay'],true))return false;
+    if(!in_array((string)($booking['payment_status']??''),['To Pay','Pending Online Payment','Paid'],true))return false;
+    $created=strtotime((string)($booking['created_at']??''));
     $start=strtotime((string)($booking['booking_date']??'').' '.(string)($booking['booking_time']??''));
-    return $start!==false && $now < $start-max(0,$cutoffMinutes)*60;
+    if($created===false||$start===false)return false;
+    return $now < $created+max(0,$windowMinutes)*60 && $now < $start;
+}
+/** Unix time when the customer's cancel window closes (whichever comes first: window end or appointment start). */
+function customerCancelUntil(array $booking,int $windowMinutes): int
+{
+    $created=strtotime((string)($booking['created_at']??''))?:0;
+    $start=strtotime((string)($booking['booking_date']??'').' '.(string)($booking['booking_time']??''))?:0;
+    return min($created+max(0,$windowMinutes)*60,$start);
 }
 
 /** Per-customer caps so one account cannot reserve the whole calendar. */

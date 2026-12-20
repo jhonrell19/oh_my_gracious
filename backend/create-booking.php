@@ -79,6 +79,7 @@ if ($designIdRaw !== '' && ctype_digit($designIdRaw)) {
 }
 
 $status = 'Pending';
+$payOnline = (($_POST['pay_choice'] ?? 'salon') === 'online'); // customer's choice on the booking summary
 $paymentMethod = 'Cash';
 $paymentStatus = 'To Pay';
 $reference = '';
@@ -118,6 +119,8 @@ try {
     $duration = (int)$totals['duration'];
     $amount = (float)$totals['amount'];
     $amountIsEstimate = !empty($totals['estimated']) ? 1 : 0;
+    if ($amountIsEstimate) $payOnline = false;              // estimated prices are paid at the salon
+    $paymentMethod = $payOnline ? 'Online' : 'Cash';
 
     $bookingStmt = $conn->prepare(
         'INSERT INTO bookings(
@@ -205,9 +208,9 @@ try {
 
     $paymentStmt = $conn->prepare(
         "INSERT INTO payments(booking_id,method,status,amount,reference_number,gateway)
-         VALUES (?,'Cash','To Pay',?,?,'manual')"
+         VALUES (?,?,'To Pay',?,?,'manual')"
     );
-    $paymentStmt->bind_param('ids', $bookingId, $collectionAmount, $reference);
+    $paymentStmt->bind_param('isds', $bookingId, $paymentMethod, $collectionAmount, $reference);
     $paymentStmt->execute();
     $paymentStmt->close();
 
@@ -222,6 +225,7 @@ try {
             'time' => $time,
             'source' => $source,
             'estimated_amount' => $amountIsEstimate === 1,
+            'pay_choice' => $payOnline ? 'online' : 'salon',
         ]
     );
 
@@ -230,7 +234,7 @@ try {
     $conn->commit();
     omgAfterResponse(function () use ($conn, $bookingId) { require_once __DIR__ . '/email-templates.php'; sendBookingEmail($conn, (int)$bookingId, 'received'); });
     $_SESSION['booking_requests'][$requestToken]=$bookingId;
-    redirectTo('booking-history.php?created=1');
+    redirectTo($payOnline ? 'pay-online.php?id=' . (int)$bookingId . '&new=1' : 'booking-history.php?created=1');
 } catch (Throwable $e) {
     try {
         $conn->rollback();

@@ -244,12 +244,11 @@ function slotIsSelectable(mysqli|PgMysqliConnection $conn,string $date,string $t
     return false;
 }
 
-/** The default owner-controlled deadline is 15 minutes before start (Manila time). */
+/** Customers can cancel for 15 minutes after booking (owner setting customer_cancel_cutoff_minutes). */
 function customerCancelDeadline(mysqli|PgMysqliConnection $conn,array $booking): int
 {
     $minutes=max(0,min(10080,(int)getSetting($conn,'customer_cancel_cutoff_minutes','15')));
-    $start=strtotime((string)$booking['booking_date'].' '.(string)$booking['booking_time']);
-    return $start-$minutes*60;
+    return customerCancelUntil($booking,$minutes);
 }
 function customerCanCancel(mysqli|PgMysqliConnection $conn,array $booking): bool
 {
