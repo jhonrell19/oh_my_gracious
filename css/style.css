@@ -3548,3 +3548,8 @@ body{background-color:#f1e7e2;background-image:linear-gradient(rgba(241,231,226,
 .pay-choice-card span{display:grid;gap:.2rem}.pay-choice-card small{color:#7a6168}
 .pay-choice-card:has(input:checked){border-color:#8e4b5f;box-shadow:0 0 0 3px rgba(142,75,95,.12)}
 .pay-choice-card.is-disabled{opacity:.5;cursor:not-allowed}
+
+/* Registration confirmation pop-up */
+.registered-dialog .registered-icon{background:#e6f2ea;color:#24613b}
+.registered-steps{text-align:left;margin:.6rem auto .8rem;padding-left:1.3rem;max-width:22rem;line-height:1.6}
+.registered-dialog .button-row{justify-content:center}

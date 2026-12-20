@@ -43,14 +43,13 @@ function actionForm($id,$action,$label,$class,$confirm=''){return '<form class="
  $freeTechs=[];if($scheduleEnabled&&in_array($b['status'],['Pending','Approved'],true)){foreach($technicians as $t)if(technicianAvailable($conn,(int)$t['id'],$b['booking_date'],substr((string)$b['booking_time'],0,5),max(60,(int)$b['total_duration_minutes']),(int)$b['id']))$freeTechs[]=(int)$t['id'];}
  $who=h($b['full_name']).', '.h(date('D, M j',strtotime($b['booking_date']))).' at '.h(date('g:i A',strtotime($b['booking_time'])));
 ?>
-<?php $off=fn($label,$why)=>'<button type="button" class="btn ghost tiny is-unavailable" disabled title="'.h($why).'">'.h($label).'</button>';?>
 <p class="action-group-label">Appointment</p>
-<?php /* Same five choices, same order, on every appointment (panel revision). Ones that don't apply are greyed out. */ ?>
-<?php if($b['status']==='Approved'&&$hasStarted):?><?=actionForm($b['id'],'no_show','No Show','danger','Mark this customer as a no-show?')?><?php else:?><?=$off('No Show',$b['status']==='Approved'?'Available once the appointment time has started':'Only for approved appointments')?><?php endif;?>
-<?php if($b['status']==='Approved'):?><?=actionForm($b['id'],'check_in','Checked In','primary')?><?php else:?><?=$off('Checked In',$b['status']==='Checked-in'?'Already checked in':'Approve the appointment first')?><?php endif;?>
-<?php if($b['status']==='Pending'):?><button type="button" class="btn approve tiny" data-approve-booking="<?=(int)$b['id']?>" data-action="approve" data-tech="<?=assignedTechnician($conn,(int)$b['id'])?>" data-free="<?=h(implode(',',$freeTechs))?>" data-who="<?=$who?>">Approve</button><?php else:?><?=$off('Approve','Already '.strtolower((string)$b['status']))?><?php endif;?>
-<?php if($b['status']==='Pending'&&$canStaffCancel):?><button type="button" class="btn danger tiny" data-reject-booking="<?=(int)$b['id']?>" data-mode="reject" data-who="<?=$who?>" data-reschedule="<?=$hasStarted?'':'admin-reschedule.php?id='.(int)$b['id']?>">Reject</button><?php else:?><?=$off('Reject','Only pending requests can be rejected')?><?php endif;?>
-<?php if($pstatus==='Paid'):?><a class="btn ghost tiny" href="receipt.php?id=<?= (int)$b['id']?>">Receipt</a><?php else:?><?=$off('Receipt','Available after payment')?><?php endif;?>
+<?php /* Same five choices, same order, all available at once (panel revision). The server checks each one and explains if it can't be done. */ ?>
+<?=actionForm($b['id'],'no_show','No Show','danger','Mark this customer as a no-show?')?>
+<?=actionForm($b['id'],'check_in','Checked In','primary')?>
+<?php if($b['status']==='Pending'):?><button type="button" class="btn approve tiny" data-approve-booking="<?=(int)$b['id']?>" data-action="approve" data-tech="<?=assignedTechnician($conn,(int)$b['id'])?>" data-free="<?=h(implode(',',$freeTechs))?>" data-who="<?=$who?>">Approve</button><?php else:?><?=actionForm($b['id'],'approve','Approve','approve')?><?php endif;?>
+<button type="button" class="btn danger tiny" data-reject-booking="<?=(int)$b['id']?>" data-mode="reject" data-who="<?=$who?>" data-reschedule="<?=$hasStarted?'':'admin-reschedule.php?id='.(int)$b['id']?>">Reject</button>
+<a class="btn ghost tiny" href="receipt.php?id=<?= (int)$b['id']?>">Receipt</a>
 <?php ob_start();?>
 <?php if($b['status']==='Approved'&&!$hasStarted):?><a class="btn ghost tiny" href="admin-reschedule.php?id=<?= (int)$b['id']?>">Reschedule</a><?php endif;?>
 <?php if($scheduleEnabled&&in_array($b['status'],['Approved','Checked-in'],true)):?><button type="button" class="btn secondary tiny" data-approve-booking="<?=(int)$b['id']?>" data-tech="<?=assignedTechnician($conn,(int)$b['id'])?>" data-action="assign" data-free="<?=h(implode(',',$freeTechs))?>" data-who="<?=$who?>"><?=assignedTechnician($conn,(int)$b['id'])?'Change technician':'Assign technician'?></button><?php endif;?>

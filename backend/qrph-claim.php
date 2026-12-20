@@ -24,5 +24,5 @@ try{
  $conn->commit();
  require_once __DIR__.'/gcash-auto.php';
  gcashTryMatch($conn,null,(int)$row[0]['id']); // the salon's GCash text may already be here
- redirectTo('qrph-payment.php?id='.$id);
+ redirectTo('booking-history.php?paid='.$id);
 }catch(Throwable $e){$conn->rollback();qrphFailure($e,'booking-history.php');}

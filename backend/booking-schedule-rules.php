@@ -22,13 +22,12 @@ function coveredTimesForDuration(array $activeSlots,string $start,int $durationM
 }
 /**
  * Customers may cancel only within $windowMinutes after making the booking (panel revision: 15 minutes),
- * and never once the appointment has started or been checked in. Paid bookings may be cancelled in the
- * window; the payment is then flagged "Refund Required" for staff.
+ * and never once the appointment has started or been checked in. Once a booking is paid the Cancel option is gone.
  */
 function allowedCustomerCancellation(array $booking,int $windowMinutes,int $now): bool
 {
     if(!in_array((string)($booking['status']??''),['Pending','Approved'],true))return false;
-    if(!in_array((string)($booking['payment_status']??''),['To Pay','Pending Online Payment','Paid'],true))return false;
+    if(!in_array((string)($booking['payment_status']??''),['To Pay','Pending Online Payment'],true))return false;   // paid bookings: no customer cancel
     $created=strtotime((string)($booking['created_at']??''));
     $start=strtotime((string)($booking['booking_date']??'').' '.(string)($booking['booking_time']??''));
     if($created===false||$start===false)return false;

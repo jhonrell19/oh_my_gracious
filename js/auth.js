@@ -49,7 +49,7 @@ async function registerUser(){
   try {
     const d = await jsonPost('backend/register.php',fd);
     if (d.status === 'success') {
-      showMessage(d.message + ' Check your inbox or spam folder. If you do not receive it, use Resend verification email below.', 'success');
+      showRegisteredDialog(email);
     } else if (d.message && d.message.includes('An account already exists')) {
       showMessage(d.message + ' If you registered before but have not verified your email, use Resend verification email below. Use the email address from that account.');
     } else {
@@ -141,3 +141,26 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(location.hash==='#register')showRegister();
   loadConfig().catch(()=>showMessage('Some sign-in options could not be loaded.'));
 });
+
+
+/* Centered pop-up right after registration: account created, open the verification link, then sign in. */
+function showRegisteredDialog(email){
+  let d=document.getElementById('registeredDialog');
+  if(!d){
+    d=document.createElement('dialog');d.id='registeredDialog';d.className='salon-signout-dialog registered-dialog';
+    d.setAttribute('aria-labelledby','registeredTitle');
+    d.innerHTML='<div class="signout-content"><div class="signout-icon registered-icon" aria-hidden="true">\u2713</div>'
+      +'<h2 id="registeredTitle">Your account has been created</h2>'
+      +'<p>We sent a verification link to <strong data-email></strong>.</p>'
+      +'<ol class="registered-steps"><li>Open the email from Oh My Gracious (check <strong>Spam</strong> or <strong>Promotions</strong> too).</li><li>Tap <strong>Verify my email</strong>.</li><li>Come back here and sign in.</li></ol>'
+      +'<p class="field-help">You can\u2019t sign in until your email is verified. The link works for 1 hour.</p>'
+      +'<div class="button-row"><button type="button" class="btn primary" data-ok>OK, go to sign in</button></div></div>';
+    document.body.append(d);
+    d.querySelector('[data-ok]').addEventListener('click',()=>d.close());
+    d.addEventListener('close',()=>{showLogin();const li=$('loginIdentifier');if(li){li.value=d.dataset.email||'';}
+      showMessage('Verify your email first, then sign in. Didn\u2019t get it? Use Resend verification email below.','success');});
+  }
+  d.dataset.email=email;d.querySelector('[data-email]').textContent=email;
+  if(typeof d.showModal==='function'){d.showModal();d.querySelector('[data-ok]').focus();}
+  else{alert('Your account has been created. Open the verification link sent to '+email+' before signing in.');d.dispatchEvent(new Event('close'));}
+}
