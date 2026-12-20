@@ -62,7 +62,7 @@ function createLoginSession(array $user): array
     if (($user['account_status'] ?? '') !== 'active') {
         return ['status' => 'error', 'message' => 'This account is suspended.'];
     }
-    session_regenerate_id(true);
+    omgRegenerateSession();
     $_SESSION = [];
     global $conn;
     require_once __DIR__.'/security.php';

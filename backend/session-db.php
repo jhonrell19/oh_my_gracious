@@ -36,6 +36,14 @@ final class OmgDbSessionHandler implements SessionHandlerInterface, SessionUpdat
         $s->execute([$this->lifetime]);
         return $s->rowCount();
     }
+    /** After an id swap: keep the old id valid but EMPTY for a short grace period, so a request that was
+     *  already on its way with the old cookie does not make PHP issue a fresh cookie that replaces the new sign-in. */
+    public function retire(string $id, int $graceSeconds = 30): void
+    {
+        $this->pdo->prepare('UPDATE php_sessions SET data=\'\', updated_at=now() - make_interval(secs => ?) WHERE id=?')
+            ->execute([max(0, $this->lifetime - $graceSeconds), self::key($id)]);
+        unset($this->loaded[$id]);
+    }
     // Strict mode: only ids the server issued are accepted.
     public function validateId(string $id): bool { return $this->fetch($id) !== null; }   // same query as read()
     // Unchanged session: refresh its timestamp at most once a minute instead of on every page.
@@ -43,6 +51,7 @@ final class OmgDbSessionHandler implements SessionHandlerInterface, SessionUpdat
     {
         $r = $this->loaded[$id] ?? null;
         if ($r && time() - $r[1] < 60) return true;
+        if ($r && $data === '') return true;                       // retired (empty) id: let it expire
         return $this->pdo->prepare('UPDATE php_sessions SET updated_at=now() WHERE id=?')->execute([self::key($id)]);
     }
 }
@@ -60,8 +69,20 @@ function omgUseDatabaseSessions(int $lifetime): void
             @touch($flag);
         }
         ini_set('session.lazy_write', '1'); // unchanged data uses updateTimestamp() instead of write()
-        session_set_save_handler(new OmgDbSessionHandler($pdo, $lifetime), true);
+        $GLOBALS['omgSessionHandler'] = new OmgDbSessionHandler($pdo, $lifetime);
+        session_set_save_handler($GLOBALS['omgSessionHandler'], true);
     } catch (Throwable $e) {
         error_log('Database sessions unavailable (' . get_class($e) . '); using file sessions.');
+    }
+}
+
+/** Safe session id swap (sign-in, two-factor): new id for the browser, old id kept empty for 30 s. */
+function omgRegenerateSession(): void
+{
+    $old = session_id();
+    session_regenerate_id(false);
+    $h = $GLOBALS['omgSessionHandler'] ?? null;
+    if ($h instanceof OmgDbSessionHandler && $old !== '' && $old !== session_id()) {
+        try { $h->retire($old); } catch (Throwable $e) { error_log('Session retire failed (' . get_class($e) . ').'); }
     }
 }
