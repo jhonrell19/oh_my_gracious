@@ -99,4 +99,4 @@ $fmt=fn($t)=>date('g:i A',strtotime((string)$t));
 <?php endforeach;?>
 <?php endif;?>
 </main>
-<script src="js/record-dialogs.js?v=2" defer></script><script src="js/site-ui.js?v=3" defer></script></body></html>
+<script src="js/record-dialogs.js?v=2" defer></script><script src="js/site-ui.js?v=6" defer></script></body></html>

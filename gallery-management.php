@@ -67,10 +67,10 @@ $isPub=fn($v)=>in_array($v,[true,1,'1','t','true'],true);
 <div class="field"><label for="o<?=$pid?>">Order <span class="optional">lower shows first</span></label><input id="o<?=$pid?>" name="display_order" type="number" min="0" max="9999" value="<?=(int)$p['display_order']?>"></div></div>
 <div class="field"><label for="cap<?=$pid?>">Caption <span class="optional">optional</span></label><textarea id="cap<?=$pid?>" name="caption" rows="2" maxlength="240"><?=h($p['caption'])?></textarea></div>
 <label class="check-row"><input type="checkbox" name="is_published" value="1" <?=$isPub($p['is_published'])?'checked':''?>> Show to customers</label></div>
-<div class="record-actions"><button class="btn danger" name="action" value="delete" formnovalidate onclick="return confirm('Remove this photo from the gallery? Bookings that used it as inspiration keep their notes.')">Remove photo</button><span class="spacer"></span><button type="button" class="btn ghost" data-close-dialog>Cancel</button><button class="btn primary">Save</button></div>
+<div class="record-actions"><button class="btn danger" name="action" value="delete" formnovalidate data-confirm="Remove this photo from the gallery?" data-confirm-detail="Customers will no longer see it. Bookings that used it as inspiration keep their notes." data-confirm-yes="Yes, remove">Remove photo</button><span class="spacer"></span><button type="button" class="btn ghost" data-close-dialog>Cancel</button><button class="btn primary">Save</button></div>
 </form></dialog>
 <?php endforeach;?>
 <?php endif;?>
 <?php endif;?>
 </main>
-<script src="js/gallery-upload.js?v=1" defer></script><script src="js/record-dialogs.js?v=2" defer></script><script src="js/site-ui.js?v=5" defer></script></body></html>
+<script src="js/gallery-upload.js?v=1" defer></script><script src="js/record-dialogs.js?v=2" defer></script><script src="js/site-ui.js?v=6" defer></script></body></html>

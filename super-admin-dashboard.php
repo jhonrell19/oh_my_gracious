@@ -59,4 +59,4 @@ $jsonFlags=JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT;
 <li><a href="admin-management.php"><strong>Front desk accounts</strong><span><?= (int)$admins?> active. Create, suspend or reactivate.</span></a></li>
 <li><a href="audit-logs.php"><strong>Activity log</strong><span>Staff and system changes, for accountability.</span></a></li>
 </ul></section>
-</main><script src="js/site-ui.js?v=5" defer></script><script src="js/booking-notifications.js?v=2" defer></script><script src="js/wave-chart.js?v=2" defer></script></body></html>
+</main><script src="js/site-ui.js?v=6" defer></script><script src="js/booking-notifications.js?v=2" defer></script><script src="js/wave-chart.js?v=2" defer></script></body></html>

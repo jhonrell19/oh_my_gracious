@@ -76,4 +76,4 @@ $keep=http_build_query(array_filter(['q'=>$q,'page'=>$page>1?$page:null]));
 </dialog>
 <?php endforeach;?>
 </main>
-<script src="js/record-dialogs.js?v=2" defer></script><script src="js/site-ui.js?v=5" defer></script></body></html>
+<script src="js/record-dialogs.js?v=2" defer></script><script src="js/site-ui.js?v=6" defer></script></body></html>

@@ -55,6 +55,10 @@ function verifySecondFactor(mysqli|PgMysqliConnection $conn,int $id,string $code
         $conn->commit();if($valid)clearSecurityThrottle($conn,'mfa',(string)$id);return $valid;
     }catch(Throwable $e){$conn->rollback();throw $e;}
 }
+/** Owner confirms a sensitive staff change with a fresh authenticator code (or unused recovery code). */
+function confirmOwnerCode(mysqli|PgMysqliConnection $conn,int $ownerId,string $code): void {
+    if(!verifySecondFactor($conn,$ownerId,trim($code)))throw new RuntimeException('Owner authenticator code is wrong or already used.');
+}
 function confirmPassword(mysqli|PgMysqliConnection $conn,int $id,string $password): void {
     securityThrottle($conn,'reauth',(string)$id);
     $s=$conn->prepare('SELECT password_hash FROM users WHERE id=?');$s->bind_param('i',$id);$s->execute();$u=$s->get_result()->fetch_assoc();

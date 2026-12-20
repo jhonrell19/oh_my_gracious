@@ -2,7 +2,7 @@
 require_once __DIR__.'/backend/authorization.php';
 require_once __DIR__.'/backend/csrf.php';
 requireLogin(true);
-if(!in_array($_SESSION['role'],['admin','super_admin','technician'],true))redirectTo('user-dashboard.php');
+if(!in_array($_SESSION['role'],['super_admin','technician'],true))redirectTo(roleRedirect((string)$_SESSION['role']));
 $id=(int)$_SESSION['user_id'];$row=securityRow($conn,$id);$message='';$codes=[];
 if(empty($_SESSION['mfa_verified']) && time()-(int)$_SESSION['signed_in_at']>600){$_SESSION=[];session_destroy();redirectTo('login.html');}
 try {
@@ -66,4 +66,4 @@ header('Cache-Control: no-store, private');header('Referrer-Policy: no-referrer'
 <?php if($codes):?><section class="panel"><h2>Save your recovery codes now</h2><p>These are shown once. Store them privately away from this computer. Each works once with your password if your phone is lost.</p><pre><?=h(implode("
 ",$codes))?></pre><a class="btn primary" href="<?=h(roleRedirect($_SESSION['role']))?>">I saved my codes — continue</a></section><?php endif;?>
 <section class="panel"><h2>Two-factor authentication is active</h2><p>Staff sessions expire after 30 minutes idle or 8 hours total.<?=($_SESSION['role']??'')==='super_admin'?' Password changes sign out existing sessions.':''?></p><form method="post" class="stack"><?=csrfInput()?><label>Current password<input type="password" name="password" autocomplete="current-password" required></label><label>Fresh authenticator or recovery code<input name="code" autocomplete="one-time-code" required></label><?php if(($_SESSION['role']??'')==='super_admin'):?><label>New password (only for password changes)<input type="password" name="new_password" id="staffNewPassword" minlength="12" maxlength="72" autocomplete="new-password" data-password-rules data-min="12"></label><label>Confirm new password<input type="password" name="confirm_password" autocomplete="new-password" data-password-match="#staffNewPassword"></label><button name="action" value="password" class="btn primary">Change password and sign out</button><?php else:?><p class="field-help">Only the owner can change front desk passwords. Ask the owner if you need a new one.</p><?php endif;?><button name="action" value="reset_mfa" class="btn secondary">Replace authenticator and sign out</button><button name="action" value="recovery" class="btn secondary">Replace recovery codes</button></form></section>
-<?php endif;?></main><script src="js/password-strength.js?v=2" defer></script><script src="js/site-ui.js?v=5" defer></script></body></html>
+<?php endif;?></main><script src="js/password-strength.js?v=2" defer></script><script src="js/site-ui.js?v=6" defer></script></body></html>

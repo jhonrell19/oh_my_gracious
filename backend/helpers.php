@@ -80,7 +80,7 @@ function createLoginSession(array $user): array
     if (($user['role'] ?? '') === 'user' && empty($user['phone_number'])) {
         $redirect = 'account.php?complete=1';
     }
-    if (in_array($user['role'], ['admin','super_admin','technician'], true)) $redirect='staff-security.php';
+    if (in_array($user['role'], ['super_admin','technician'], true)) $redirect='staff-security.php';
     return ['status' => 'success', 'redirect' => $redirect];
 }
 

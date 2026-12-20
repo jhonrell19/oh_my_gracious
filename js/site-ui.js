@@ -262,3 +262,43 @@ window.addEventListener('pageshow', () => document.querySelectorAll('form[data-s
   });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true }); else init();
 })();
+
+/* Yes / No confirmation in the same style as the sign-out window.
+   Use on a submit button: data-confirm="Question?" data-confirm-detail="Extra line" data-confirm-yes="Yes, remove" */
+(() => {
+  let d, pending = null;
+  function dialog() {
+    if (d) return d;
+    d = document.createElement('dialog'); d.className = 'salon-signout-dialog salon-confirm-dialog';
+    d.innerHTML = '<div class="signout-content"><div class="signout-icon">!</div><h2 data-q></h2><p data-detail></p><div class="button-row"><button type="button" class="btn ghost" data-no>No</button><button type="button" class="btn danger" data-yes>Yes</button></div></div>';
+    document.body.append(d);
+    d.querySelector('[data-no]').addEventListener('click', () => { pending = null; d.close(); });
+    d.addEventListener('click', e => { if (e.target === d) { pending = null; d.close(); } });
+    d.querySelector('[data-yes]').addEventListener('click', () => {
+      const btn = pending; pending = null; d.close();
+      if (btn && btn.form) { btn.dataset.confirmed = '1'; btn.form.requestSubmit(btn); }
+    });
+    return d;
+  }
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-confirm]');
+    if (!btn || btn.dataset.confirmed === '1') return;
+    if (typeof HTMLDialogElement === 'undefined') { if (!confirm(btn.dataset.confirm)) e.preventDefault(); return; }
+    e.preventDefault();
+    const x = dialog();
+    x.querySelector('[data-q]').textContent = btn.dataset.confirm;
+    const det = x.querySelector('[data-detail]'); det.textContent = btn.dataset.confirmDetail || ''; det.hidden = !btn.dataset.confirmDetail;
+    x.querySelector('[data-yes]').textContent = btn.dataset.confirmYes || 'Yes';
+    pending = btn; x.showModal(); x.querySelector('[data-no]').focus();
+  });
+})();
+
+/* Filters that apply as soon as a choice is made (no Apply button). Text search still uses Enter / Search. */
+(() => {
+  document.addEventListener('change', e => {
+    const f = e.target.closest('form[data-auto-apply]');
+    if (!f || !e.target.matches('select, input[type="date"], input[type="month"], input[type="radio"], input[type="checkbox"]')) return;
+    if (e.target.type === 'date' && e.target.value && !/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) return;
+    f.requestSubmit();
+  });
+})();
