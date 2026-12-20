@@ -11,7 +11,7 @@ try {
         verifyCsrf();$action=(string)($_POST['action']??'');
         if($action==='verify' && !empty($row['totp_secret'])){
             if(!verifySecondFactor($conn,$id,(string)($_POST['code']??'')))throw new RuntimeException('Invalid or already-used code. Wait for a new code, or use an unused recovery code.');
-            session_regenerate_id(true);$_SESSION['mfa_verified']=true;unset($_SESSION['csrf_token']);
+            omgRegenerateSession();$_SESSION['mfa_verified']=true;unset($_SESSION['csrf_token']);
             audit($conn,'staff_mfa_verified','user',$id);redirectTo(roleRedirect($_SESSION['role']));
         }elseif($action==='enroll' && empty($row['totp_secret'])){
             confirmPassword($conn,$id,(string)($_POST['password']??''));securityThrottle($conn,'mfa',(string)$id);
@@ -23,7 +23,7 @@ try {
             $s=$conn->prepare('UPDATE user_security SET totp_secret=?,last_totp_step=?,recovery_hashes=?,session_version=session_version+1 WHERE user_id=? AND totp_secret IS NULL');
             $s->bind_param('sisi',$enc,$step,$hashes,$id);$s->execute();
             if($s->affected_rows!==1)throw new RuntimeException('Setup changed in another session. Sign in again.');
-            $row=securityRow($conn,$id);$_SESSION['security_version']=(int)$row['session_version'];$_SESSION['mfa_verified']=true;unset($_SESSION['enrollment_secret']);session_regenerate_id(true);
+            $row=securityRow($conn,$id);$_SESSION['security_version']=(int)$row['session_version'];$_SESSION['mfa_verified']=true;unset($_SESSION['enrollment_secret']);omgRegenerateSession();
             clearSecurityThrottle($conn,'mfa',(string)$id);audit($conn,'staff_mfa_enrolled','user',$id);
             $_SESSION['new_recovery_codes']=$codes;redirectTo('staff-security.php');
         }elseif(in_array($action,['password','recovery','reset_mfa'],true) && !empty($_SESSION['mfa_verified'])){
