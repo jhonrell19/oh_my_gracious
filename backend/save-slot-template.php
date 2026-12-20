@@ -4,10 +4,10 @@ declare(strict_types=1);
 require_once __DIR__ . '/authorization.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/csrf.php';
-requireSuperAdmin();
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') redirectTo('technician-management.php');
+requireRegularAdmin();   // booking times are managed by the front desk (panel revision)
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') redirectTo('availability-management.php');
 verifyCsrf();
-$back = 'technician-management.php';
+$back = 'availability-management.php';
 try {
     $id = (int)($_POST['slot_id'] ?? 0);
     $capacity = max(1, min(50, (int)($_POST['capacity'] ?? 5)));

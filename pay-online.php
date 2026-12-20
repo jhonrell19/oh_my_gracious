@@ -73,5 +73,5 @@ $cancelUntil = customerCancelDeadline($conn, $b);
 <?php endif; ?>
 <p class="field-help pay-foot">Not ready? This booking stays in <a href="booking-history.php">Booking History</a> with a <strong>Finish payment</strong> button until it is paid.<?php if (customerCanCancel($conn, $b)): ?> You can cancel it there until <?= h(date('g:i A', $cancelUntil)) ?>.<?php endif; ?></p>
 </main>
-<script src="js/site-ui.js?v=6" defer></script>
+<script src="js/site-ui.js?v=7" defer></script>
 </body></html>

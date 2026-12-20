@@ -320,3 +320,31 @@ window.addEventListener('pageshow', () => document.querySelectorAll('form[data-s
   };
   tick(); setInterval(tick, 1000);
 })();
+
+/* Actions menus: open as a floating panel next to the button (fixed position, so table scroll boxes don't clip it and
+   the row keeps its height). Only one open at a time; closes on outside click, Escape, scroll or resize. */
+(() => {
+  const panelOf = d => d.querySelector(':scope > .action-stack, :scope > form.stack');
+  function place(d) {
+    const p = panelOf(d); if (!p) return;
+    const r = d.querySelector('summary').getBoundingClientRect();
+    p.style.top = '0px'; p.style.left = '0px';
+    const pw = p.offsetWidth, ph = p.offsetHeight, gap = 6, vw = innerWidth, vh = innerHeight;
+    let left = Math.min(Math.max(8, r.right - pw), vw - pw - 8);
+    let top = r.bottom + gap;
+    if (top + ph > vh - 8 && r.top - gap - ph > 8) top = r.top - gap - ph;   // flip up near the bottom
+    p.style.left = left + 'px'; p.style.top = Math.max(8, Math.min(top, vh - ph - 8)) + 'px';
+  }
+  document.addEventListener('toggle', e => {
+    const d = e.target; if (!(d instanceof HTMLDetailsElement) || !d.classList.contains('action-menu')) return;
+    if (d.open) {
+      document.querySelectorAll('details.action-menu[open]').forEach(o => { if (o !== d) o.open = false; });
+      requestAnimationFrame(() => place(d));
+    } else { const p = panelOf(d); if (p) { p.style.top = ''; p.style.left = ''; } }
+  }, true);
+  const closeAll = () => document.querySelectorAll('details.action-menu[open]').forEach(o => { o.open = false; });
+  document.addEventListener('click', e => { if (!e.target.closest('details.action-menu')) closeAll(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(); });
+  addEventListener('resize', closeAll);
+  document.addEventListener('scroll', e => { if (!(e.target instanceof Element && e.target.closest('.action-stack, form.stack'))) closeAll(); }, true);
+})();

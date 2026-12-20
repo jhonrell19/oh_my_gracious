@@ -54,9 +54,8 @@ $jsonFlags=JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT;
 <ul class="link-list">
 <li><a href="revenue-reports.php"><strong>Sales and revenue</strong><span>Collections and booking counts by day, week or month.</span></a></li>
 <li><a href="services-management.php"><strong>Services and prices</strong><span><?= (int)$services?> active services, categories and prices.</span></a></li>
-<li><a href="technician-management.php"><strong>Technicians and booking times</strong><span>Working schedules, fixed times and customers per time slot.</span></a></li>
-<li><a href="customers.php"><strong>Customers</strong><span><?= (int)$customers?> customer accounts and their booking history.</span></a></li>
+<li><a href="technician-management.php"><strong>Technicians</strong><span>Working schedules, leave and technician logins.</span></a></li>
 <li><a href="admin-management.php"><strong>Front desk accounts</strong><span><?= (int)$admins?> active. Create, suspend or reactivate.</span></a></li>
 <li><a href="audit-logs.php"><strong>Activity log</strong><span>Staff and system changes, for accountability.</span></a></li>
 </ul></section>
-</main><script src="js/site-ui.js?v=6" defer></script><script src="js/booking-notifications.js?v=2" defer></script><script src="js/wave-chart.js?v=2" defer></script></body></html>
+</main><script src="js/site-ui.js?v=7" defer></script><script src="js/booking-notifications.js?v=2" defer></script><script src="js/wave-chart.js?v=2" defer></script></body></html>

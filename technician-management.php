@@ -160,7 +160,7 @@ $techs = $conn->query(
     <div class="page-heading">
         <div>
             <h1>Technicians</h1>
-            <p>Manage technicians, their working schedules and the salon's fixed booking times.</p>
+            <p>Manage technicians and their working schedules.</p>
         </div>
         <button class="btn primary" type="button" onclick="document.getElementById('addTechnicianDialog').showModal()">Add Technician</button>
     </div>
@@ -343,11 +343,10 @@ $techs = $conn->query(
             </table>
         </div>
     </section>
-    <?php require __DIR__.'/includes/fixed-booking-times.php'; ?>
     </div>
 </main>
 
-<script src="js/site-ui.js?v=6" defer></script>
+<script src="js/site-ui.js?v=7" defer></script>
 <script src="js/record-dialogs.js?v=2" defer></script><script src="js/password-strength.js?v=1" defer></script>
 </body>
 </html>

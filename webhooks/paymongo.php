@@ -54,6 +54,8 @@ try {
     $s->bind_param('sssi', $method, $status, $e['payment_id'], $e['booking_id']); $s->execute();
     $s = $conn->prepare('UPDATE bookings SET payment_method=?,payment_status=?,payment_reference=? WHERE id=?');
     $s->bind_param('sssi', $method, $status, $e['payment_id'], $e['booking_id']); $s->execute();
+    // A confirmed online payment approves the booking automatically (panel revision): no separate Approve step.
+    if ($status === 'Paid') { $s = $conn->prepare("UPDATE bookings SET status='Approved' WHERE id=? AND status='Pending'"); $s->bind_param('i', $e['booking_id']); $s->execute(); }
     audit($conn, 'paymongo_payment_confirmed', 'booking', $e['booking_id'], ['payment_id'=>$e['payment_id'],'status'=>$status]);
     setSetting($conn,'payment_verified_delivery',json_encode(['fingerprint'=>hash('sha256',PAYMONGO_SECRET_KEY."\0".PAYMONGO_WEBHOOK_SECRET."\0".APP_URL),'received_at'=>date(DATE_ATOM)]));
     $conn->commit();

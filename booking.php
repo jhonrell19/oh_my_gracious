@@ -344,24 +344,32 @@ function servicePriceText(array $service): string
     box-sizing: border-box;
     margin: auto;
     padding: 28px;
-    border: 1px solid #79575f;
+    border: 1px solid #eadcd6;
     border-radius: 20px;
-    background: #292123;
-    color: #fff;
-    box-shadow: 0 20px 70px rgba(0, 0, 0, .4);
+    background: #fffaf8;
+    color: #2b1d22;
+    box-shadow: 0 20px 60px rgba(92, 42, 60, .18);
 }
 
 #bookingReview::backdrop {
-    background: rgba(0, 0, 0, .7);
+    background: rgba(43, 29, 34, .45);
 }
 
 #bookingReview h2 {
     margin: 0 0 12px;
-    color: #f0c5cf;
+    color: #5c2a3c;
 }
 
 #bookingReview p {
     line-height: 1.6;
+    color: #5a4249;
+}
+
+#bookingReview .review-details {
+    background: #fff;
+    border: 1px solid #f1e7e3;
+    border-radius: 14px;
+    padding: 16px;
 }
 
 #reviewServices {
@@ -381,7 +389,7 @@ function servicePriceText(array $service): string
 }
 
 #bookingReview dt {
-    color: #e4b7c2;
+    color: #8e4b5f;
     font-weight: 600;
 }
 
@@ -397,8 +405,9 @@ function servicePriceText(array $service): string
     flex-wrap: wrap;
     gap: 12px;
     padding: 18px 0;
-    border-top: 1px solid #79575f;
+    border-top: 1px solid #eadcd6;
     font-size: 1.15rem;
+    color: #5c2a3c;
 }
 
 #bookingReview .review-actions {
@@ -704,7 +713,7 @@ filterServices();
 updateSummary();
 </script>
 <?php endif; ?>
-<script src="js/site-ui.js?v=6" defer></script><script src="js/booking-wizard.js?v=2" defer></script></body><script>
+<script src="js/site-ui.js?v=7" defer></script><script src="js/booking-wizard.js?v=2" defer></script></body><script>
 function goBack() {
     if (window.history.length > 1) {
         window.history.back();

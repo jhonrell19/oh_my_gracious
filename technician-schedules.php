@@ -66,10 +66,10 @@ $fmt=fn($t)=>date('g:i A',strtotime((string)$t));
 <div class="two-col">
 <form method="post" class="panel account-form"><?=csrfInput()?><input type="hidden" name="action" value="weekly"><input type="hidden" name="technician_id" value="<?=$sel?>">
 <fieldset class="form-section"><legend>Usual week</legend>
-<p class="field-help">Tick the days they work. Add a second period to leave a lunch break.</p>
-<table class="week-hours"><thead><tr><th>Day</th><th>From</th><th>To</th><th>Then from</th><th>To</th></tr></thead><tbody>
+<p class="field-help">Tick the days they work and set one From – To time. Lunch and short breaks are set below.</p>
+<table class="week-hours"><thead><tr><th>Day</th><th>From</th><th>To</th></tr></thead><tbody>
 <?php foreach($weekdays as $d=>$name):$p=$pattern[$d]??[];?><tr><th scope="row"><label class="check-row"><input type="checkbox" name="works[<?=$d?>]" value="1" <?=$p?'checked':''?>> <?=h($name)?></label></th>
-<?php for($i=0;$i<2;$i++):?><td><input type="time" name="start[<?=$d?>][<?=$i?>]" value="<?=h($p[$i][0]??($i===0?'09:00':''))?>" aria-label="<?=h($name)?> period <?=$i+1?> start"></td><td><input type="time" name="end[<?=$d?>][<?=$i?>]" value="<?=h($p[$i][1]??($i===0?'18:00':''))?>" aria-label="<?=h($name)?> period <?=$i+1?> end"></td><?php endfor;?></tr><?php endforeach;?>
+<?php for($i=0;$i<1;$i++):?><td><input type="time" name="start[<?=$d?>][<?=$i?>]" value="<?=h($p[$i][0]??($i===0?'09:00':''))?>" aria-label="<?=h($name)?> period <?=$i+1?> start"></td><td><input type="time" name="end[<?=$d?>][<?=$i?>]" value="<?=h($p[$i][1]??($i===0?'18:00':''))?>" aria-label="<?=h($name)?> period <?=$i+1?> end"></td><?php endfor;?></tr><?php endforeach;?>
 </tbody></table></fieldset>
 <fieldset class="form-section"><legend>Breaks</legend>
 <p class="field-help">Taken out of every working day, so no appointment can be assigned during them. Leave a box empty for no break.</p>
@@ -87,9 +87,9 @@ $fmt=fn($t)=>date('g:i A',strtotime((string)$t));
 <?php foreach($upcoming as $d=>$info):?>
 <dialog class="record-dialog" id="day-<?=h($d)?>" aria-labelledby="day-<?=h($d)?>-t"><div class="record-head"><div><h2 id="day-<?=h($d)?>-t"><?=h(date('l, F j',strtotime($d)))?></h2><p class="muted">Change this day only. The usual week stays the same.</p></div><button type="button" class="dialog-close" data-close-dialog aria-label="Close">×</button></div>
 <form method="post" class="record-form"><?=csrfInput()?><input type="hidden" name="action" value="day"><input type="hidden" name="technician_id" value="<?=$sel?>"><input type="hidden" name="date" value="<?=h($d)?>">
-<div class="form-section"><div class="form-grid two"><?php for($i=0;$i<2;$i++):?><div class="field"><label>Period <?=$i+1?> from<input type="time" name="day_start[]" value="<?=h($info['periods'][$i][0]??'')?>"></label></div><div class="field"><label>to<input type="time" name="day_end[]" value="<?=h($info['periods'][$i][1]??'')?>"></label></div><?php endfor;?></div>
+<div class="form-section"><div class="form-grid two"><?php for($i=0;$i<1;$i++):?><div class="field"><label>From<input type="time" name="day_start[]" value="<?=h($info['periods'][$i][0]??'')?>"></label></div><div class="field"><label>To<input type="time" name="day_end[]" value="<?=h($info['periods'][$i][1]??'')?>"></label></div><?php endfor;?></div>
 <label class="check-row"><input type="checkbox" name="day_off" value="1" <?=!$info['periods']?'checked':''?>> Day off</label></div>
 <div class="record-actions"><?php if($info['manual']):?><button class="btn ghost" name="action" value="reset_day" formnovalidate>Use usual hours</button><span class="spacer"></span><?php endif;?><button type="button" class="btn ghost" data-close-dialog>Cancel</button><button class="btn primary">Save day</button></div></form></dialog>
 <?php endforeach;?>
 <?php endif;?>
-</main><script src="js/record-dialogs.js?v=2" defer></script><script src="js/site-ui.js?v=6" defer></script></body></html>
+</main><script src="js/record-dialogs.js?v=2" defer></script><script src="js/site-ui.js?v=7" defer></script></body></html>

@@ -264,6 +264,8 @@ function paypalCaptureForBooking(mysqli|PgMysqliConnection $conn, int $bookingId
         $status = in_array($b['status'] ?? '', ['Cancelled', 'Rejected', 'No-show'], true) ? 'Refund Required' : 'Paid';
         $s = $conn->prepare("UPDATE payments SET method='PayPal',status=?,paid_at=NOW(),reference_number=? WHERE booking_id=?"); $s->bind_param('ssi', $status, $captureId, $bookingId); $s->execute();
         $s = $conn->prepare("UPDATE bookings SET payment_method='PayPal',payment_status=?,payment_reference=? WHERE id=?"); $s->bind_param('ssi', $status, $captureId, $bookingId); $s->execute();
+        // A confirmed online payment approves the booking automatically (panel revision): no separate Approve step.
+        if ($status === 'Paid') { $s = $conn->prepare("UPDATE bookings SET status='Approved' WHERE id=? AND status='Pending'"); $s->bind_param('i', $bookingId); $s->execute(); }
         audit($conn, 'paypal_payment_confirmed', 'booking', $bookingId, ['order_id' => $orderId, 'capture_id' => $captureId, 'mode' => $row['mode'], 'status' => $status]);
         $conn->commit();
         if ($status === 'Paid') {

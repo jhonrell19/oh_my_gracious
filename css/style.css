@@ -3553,3 +3553,7 @@ body{background-color:#f1e7e2;background-image:linear-gradient(rgba(241,231,226,
 .registered-dialog .registered-icon{background:#e6f2ea;color:#24613b}
 .registered-steps{text-align:left;margin:.6rem auto .8rem;padding-left:1.3rem;max-width:22rem;line-height:1.6}
 .registered-dialog .button-row{justify-content:center}
+
+/* Actions menu floats above the table: opening it never stretches or shifts the row (panel revision) */
+.action-menu[open]>.action-stack,.action-menu[open]>form.stack{position:fixed;z-index:80;margin:0;max-height:min(70vh,26rem);overflow:auto;background:var(--surface,#fff);box-shadow:0 14px 36px rgba(43,29,34,.18);border:1px solid var(--line,#eadcd6);border-radius:12px;padding:8px}
+.action-menu[open]>.action-stack:not([style*="top"]),.action-menu[open]>form.stack:not([style*="top"]){visibility:hidden}
