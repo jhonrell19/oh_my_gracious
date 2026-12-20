@@ -73,4 +73,4 @@ $isPub=fn($v)=>in_array($v,[true,1,'1','t','true'],true);
 <?php endif;?>
 <?php endif;?>
 </main>
-<script src="js/gallery-upload.js?v=1" defer></script><script src="js/record-dialogs.js?v=2" defer></script><script src="js/site-ui.js?v=6" defer></script></body></html>
+<script src="js/gallery-upload.js?v=1" defer></script><script src="js/record-dialogs.js?v=2" defer></script><script src="js/site-ui.js?v=7" defer></script></body></html>

@@ -48,6 +48,6 @@ requireSuperAdmin();
         Back to Dashboard
     </a>
 
-<script src="js/site-ui.js?v=6" defer></script></body>
+<script src="js/site-ui.js?v=7" defer></script></body>
 
 </html>

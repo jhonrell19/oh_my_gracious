@@ -40,4 +40,4 @@ $showCode=$sent||$pending;
 <?php endif;?>
 </section>
 <?php endif;?>
-</main><script src="js/site-ui.js?v=6" defer></script></body></html>
+</main><script src="js/site-ui.js?v=7" defer></script></body></html>

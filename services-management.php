@@ -263,5 +263,5 @@ $like='%'.mb_strtolower($search).'%';$serviceQuery->bind_param('sss',$like,$like
         </div>
     </section>
 </main>
-<script src="js/site-ui.js?v=6" defer></script></body>
+<script src="js/site-ui.js?v=7" defer></script></body>
 </html>

@@ -47,4 +47,4 @@ require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend
 <?php endif;?>
 <p class="list-note">Signed in with <?=h(implode(' and ',array_map(fn($p)=>$p==='google'?'Google':'email and password',$providers?:['password'])))?>.</p>
 </main>
-<script src="js/password-strength.js?v=2" defer></script><script src="js/site-ui.js?v=6" defer></script></body></html>
+<script src="js/password-strength.js?v=2" defer></script><script src="js/site-ui.js?v=7" defer></script></body></html>

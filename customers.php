@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';require_once __DIR__.'/backend/csrf.php';require_once __DIR__.'/backend/faculty.php';requireSalonStaff();
+require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';require_once __DIR__.'/backend/csrf.php';require_once __DIR__.'/backend/faculty.php';requireRegularAdmin();   // customer list: front desk only (panel revision)
 $error='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
     verifyCsrf();
@@ -76,4 +76,4 @@ $keep=http_build_query(array_filter(['q'=>$q,'page'=>$page>1?$page:null]));
 </dialog>
 <?php endforeach;?>
 </main>
-<script src="js/record-dialogs.js?v=2" defer></script><script src="js/site-ui.js?v=6" defer></script></body></html>
+<script src="js/record-dialogs.js?v=2" defer></script><script src="js/site-ui.js?v=7" defer></script></body></html>

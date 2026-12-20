@@ -62,4 +62,4 @@ $weekdays=[1=>'Monday',2=>'Tuesday',3=>'Wednesday',4=>'Thursday',5=>'Friday',6=>
 </div></div>
 <?php if(!empty($pattern)):?><p class="list-note">Usual week: <?=h(implode('; ',array_map(fn($d)=>$weekdays[$d].' '.implode(', ',array_map(fn($p)=>$fmt($p[0]).'–'.$fmt($p[1]),$pattern[$d])),array_keys($pattern))))?>.</p><?php endif;?>
 <?php endif;?>
-</main><script src="js/site-ui.js?v=6" defer></script></body></html>
+</main><script src="js/site-ui.js?v=7" defer></script></body></html>

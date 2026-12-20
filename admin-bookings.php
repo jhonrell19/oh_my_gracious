@@ -44,10 +44,10 @@ function actionForm($id,$action,$label,$class,$confirm=''){return '<form class="
  $who=h($b['full_name']).', '.h(date('D, M j',strtotime($b['booking_date']))).' at '.h(date('g:i A',strtotime($b['booking_time'])));
 ?>
 <p class="action-group-label">Appointment</p>
-<?php /* Same five choices, same order, all available at once (panel revision). The server checks each one and explains if it can't be done. */ ?>
+<?php /* Same choices, same order, all available at once (panel revision). Approve is hidden once the payment is confirmed. The server checks each one and explains if it can't be done. */ ?>
 <?=actionForm($b['id'],'no_show','No Show','danger','Mark this customer as a no-show?')?>
 <?=actionForm($b['id'],'check_in','Checked In','primary')?>
-<?php if($b['status']==='Pending'):?><button type="button" class="btn approve tiny" data-approve-booking="<?=(int)$b['id']?>" data-action="approve" data-tech="<?=assignedTechnician($conn,(int)$b['id'])?>" data-free="<?=h(implode(',',$freeTechs))?>" data-who="<?=$who?>">Approve</button><?php else:?><?=actionForm($b['id'],'approve','Approve','approve')?><?php endif;?>
+<?php if(in_array($pstatus,['Paid','Refund Required','Refunded'],true)):?><?php /* payment confirmed (QR Ph, PayMongo, PayPal or at the salon) = already approved: no Approve button */ ?><?php elseif($b['status']==='Pending'):?><button type="button" class="btn approve tiny" data-approve-booking="<?=(int)$b['id']?>" data-action="approve" data-tech="<?=assignedTechnician($conn,(int)$b['id'])?>" data-free="<?=h(implode(',',$freeTechs))?>" data-who="<?=$who?>">Approve</button><?php else:?><?=actionForm($b['id'],'approve','Approve','approve')?><?php endif;?>
 <button type="button" class="btn danger tiny" data-reject-booking="<?=(int)$b['id']?>" data-mode="reject" data-who="<?=$who?>" data-reschedule="<?=$hasStarted?'':'admin-reschedule.php?id='.(int)$b['id']?>">Reject</button>
 <a class="btn ghost tiny" href="receipt.php?id=<?= (int)$b['id']?>">Receipt</a>
 <?php ob_start();?>
@@ -100,4 +100,4 @@ function actionForm($id,$action,$label,$class,$confirm=''){return '<form class="
 })();
 </script>
 <script src="js/record-dialogs.js?v=2" defer></script>
-<?php endif;?><script src="js/site-ui.js?v=6" defer></script></body></html>
+<?php endif;?><script src="js/site-ui.js?v=7" defer></script></body></html>
