@@ -276,8 +276,8 @@ function servicePriceText(array $service): string
                 <p class="field-help" id="payOnlineNote" hidden>Online payment isn't available for services with estimated prices. They are paid at the salon after the final price is confirmed.</p>
             <div class="alert info checkout-policy">
     <strong>Cancellation and payment policy:</strong>
-    You can cancel within <?= (int)$cancelCutoff ?> minutes after booking (before the appointment starts).
-    After that, contact the salon. Online payments for bookings cancelled in time are refunded by the salon.
+    You can cancel within <?= (int)$cancelCutoff ?> minutes after booking, as long as it is not paid yet.
+    After that, contact the salon.
 </div>
 
 <?php if($depositEnabled):?><p class="alert info">Online deposit: up to ₱<?=number_format($depositAmount/100,2)?>, deducted from your service total. For a lower-priced booking, pay the full total. Any remaining balance is collected at the salon. Estimated services are paid at the salon.</p><?php endif;?>
