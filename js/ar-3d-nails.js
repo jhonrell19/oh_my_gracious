@@ -441,11 +441,25 @@ async function switchToWasm() {
 }
 
 /* ------------------------------------------------------------------ segmentation */
-function runAiSegmentation(source,handsLm,confidence,threshold,valid=()=>true){
+// Some phone GPUs run the model through WebGPU without an error but return empty or
+// wrong output, so no nail is ever found. If WebGPU keeps finding nothing while a hand
+// is visible, move to the CPU worker, which gives the same result on every device.
+let gpuEmptyRuns=0;
+function runAiSegmentation(source,handsLm,confidence,threshold,valid=()=>true,emptyLimit=3){
   const work=runQueue.then(async()=>{
     if(!valid())return [];
-    try{return await segmentOnce(source,handsLm,confidence,threshold);}
+    let found;
+    try{found=await segmentOnce(source,handsLm,confidence,threshold);}
     catch(e){if(!usingGpu)throw e;await switchToWasm();if(!worker||!valid())return [];return segmentOnce(source,handsLm,confidence,threshold);}
+    if(usingGpu&&handsLm.length){
+      if(found.length)gpuEmptyRuns=0;
+      else if(++gpuEmptyRuns>=emptyLimit){
+        gpuEmptyRuns=0;console.warn('WebGPU found no nails with a hand in view; using the CPU worker.');
+        await switchToWasm();
+        if(worker&&valid())found=await segmentOnce(source,handsLm,confidence,threshold);
+      }
+    }
+    return found;
   });runQueue=work.catch(()=>{});return work;
 }
 async function segmentOnce(source, handsLm, confidence, threshold) {
@@ -1177,7 +1191,7 @@ async function detectPhoto(id,job){
   const valid=()=>inMode(id,'photo')&&job===photoJob;
   try{
     await aiPromise;if(!valid())return;
-    const found=aiReady ? await runAiSegmentation(photoCanvas,photo.hands,ai.confidence,ai.threshold,valid) : [];
+    const found=aiReady ? await runAiSegmentation(photoCanvas,photo.hands,ai.confidence,ai.threshold,valid,1) : [];
     if(!valid())return;
     components=found.map(c=>({...c,detectedAt:performance.now(),persistent:true}));
     el.trackingStatus.textContent='Photo ready';renderPhoto();
