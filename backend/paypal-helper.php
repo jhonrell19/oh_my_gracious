@@ -216,9 +216,10 @@ function paypalVerifyOrder(array $order, array $row, int $bookingId): array
 {
     $unit = $order['purchase_units'][0] ?? [];
     if (($order['id'] ?? '') !== $row['order_id']) return [null, 'Order does not match this booking.'];
-    if (($unit['custom_id'] ?? '') !== 'OMG-BOOKING-' . $bookingId) return [null, 'Order belongs to another booking.'];
     $caps = $unit['payments']['captures'] ?? [];
     $cap = $caps ? $caps[count($caps) - 1] : [];
+    // The capture reply carries custom_id on the capture, not on the purchase unit; a full order GET has both.
+    if (($unit['custom_id'] ?? ($cap['custom_id'] ?? '')) !== 'OMG-BOOKING-' . $bookingId) return [null, 'Order belongs to another booking.'];
     $amt = $cap['amount'] ?? [];
     if (($amt['currency_code'] ?? '') !== 'PHP' || ($amt['value'] ?? '') !== paypalPeso((int)$row['amount_centavos'])) return [null, 'Amount does not match.'];
     if (($cap['status'] ?? '') === 'PENDING') return [null, 'pending'];
@@ -246,8 +247,10 @@ function paypalCaptureForBooking(mysqli|PgMysqliConnection $conn, int $bookingId
         if ($row['status'] === 'COMPLETED') return 'already';
         $order = paypalRequest('GET', '/v2/checkout/orders/' . rawurlencode($orderId));
         if (($order['status'] ?? '') === 'APPROVED') {
-            try { $order = paypalRequest('POST', '/v2/checkout/orders/' . rawurlencode($orderId) . '/capture', [], 'omg-capture-' . $orderId); }
-            catch (Throwable $e) { $order = paypalRequest('GET', '/v2/checkout/orders/' . rawurlencode($orderId)); } // e.g. already captured
+            try { paypalRequest('POST', '/v2/checkout/orders/' . rawurlencode($orderId) . '/capture', [], 'omg-capture-' . $orderId); }
+            catch (Throwable $e) {} // e.g. already captured
+            // Re-read the full order: the capture reply is a short form without the purchase unit's custom_id.
+            $order = paypalRequest('GET', '/v2/checkout/orders/' . rawurlencode($orderId));
         }
         [$captureId, $problem] = paypalVerifyOrder($order, $row, $bookingId);
         if ($problem === 'pending') return 'pending';

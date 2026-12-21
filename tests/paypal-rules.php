@@ -13,6 +13,10 @@ checkPp(paypalVerifyOrder($ok([],['status'=>'PENDING']),$row,7)===[null,'pending
 checkPp(paypalVerifyOrder($ok([],['status'=>'DECLINED']),$row,7)[0]===null,'declined rejected');
 checkPp(paypalVerifyOrder($ok(['status'=>'APPROVED']),$row,7)[0]===null,'uncaptured order rejected');
 checkPp(paypalVerifyOrder(['id'=>'ORDER12345','status'=>'COMPLETED','purchase_units'=>[['custom_id'=>'OMG-BOOKING-7']]],$row,7)[0]===null,'missing capture rejected');
+// Capture reply (short form): custom_id only on the capture, not on the purchase unit.
+$short=['id'=>'ORDER12345','status'=>'COMPLETED','purchase_units'=>[['reference_id'=>'OMG-BOOKING-7','payments'=>['captures'=>[['id'=>'CAP12345','status'=>'COMPLETED','custom_id'=>'OMG-BOOKING-7','amount'=>['currency_code'=>'PHP','value'=>$row['amount_centavos']===2000?'20.00':paypalPeso((int)$row['amount_centavos'])]]]]]]];
+checkPp(paypalVerifyOrder($short,$row,7)[0]==='CAP12345','capture custom_id accepted');
+checkPp(paypalVerifyOrder($short,$row,8)[0]===null,'capture custom_id for another booking rejected');
 checkPp(paypalPeso(2000)==='20.00'&&paypalPeso(59905)==='599.05'&&paypalPeso(5)==='0.05','peso format');
 checkPp(paypalChargeCentavos(59900)===2000,'test charge is PHP 20 for PayPal');
 checkPp(paypalChargeCentavos(1500)===1500,'test charge never above the real price');
