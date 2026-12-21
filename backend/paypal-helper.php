@@ -50,12 +50,12 @@ function paypalApproveHostOk(string $url): bool
     return parse_url($url, PHP_URL_SCHEME) === 'https' && $host === $want;
 }
 
-/** Amount PayPal charges. With the defense test charge on, PayPal needs at least PHP 20 (its fixed fee is above PHP 1). */
+/** Amount PayPal charges. With the defense test charge on, PayPal charges PHP 10 (its fixed fee is above PHP 1). */
 function paypalChargeCentavos(int $realCentavos): int
 {
     $test = paymentChargeCentavos($realCentavos);
     if ($test === $realCentavos) return $realCentavos;
-    $min = max(100, (int)env('PAYPAL_TEST_CHARGE_CENTAVOS', '2000'));
+    $min = max(100, (int)env('PAYPAL_TEST_CHARGE_CENTAVOS', '1000'));
     return min($realCentavos, max($test, $min));
 }
 

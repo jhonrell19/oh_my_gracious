@@ -33,7 +33,7 @@ If a customer closes the page right after paying, the webhook still marks the bo
 4. Copy the **Webhook ID** → Render `PAYPAL_WEBHOOK_ID`.
 
 ## 5. Defense test charge
-While the test charge is on, PayPal charges **PHP 20** (PayPal's own fee is more than PHP 1). The booking and receipt still show the real price. Optional: `PAYPAL_TEST_CHARGE_CENTAVOS` (e.g. `2000` = PHP 20).
+While the test charge is on, PayPal charges **PHP 10** (PayPal's own fee is more than PHP 1). The booking and receipt still show the real price. Optional: `PAYPAL_TEST_CHARGE_CENTAVOS` (e.g. `1000` = PHP 10).
 
 ## Rules the system follows
 - The server sets the amount and creates the order. The browser never decides a booking is paid.

@@ -20,7 +20,9 @@ function paymentIsVerified($conn,array $p,bool $allowSandbox=false): bool {
   $o=$o[0];
   if($o['mode']!=='live'&&!$allowSandbox)return false;
   $due=(int)round((float)$p['amount']*100);
-  return in_array((int)$o['amount_centavos'],[$due,paymentChargeCentavos($due),max(paymentChargeCentavos($due),min($due,max(100,(int)env('PAYPAL_TEST_CHARGE_CENTAVOS','2000'))))],true);
+  // Test charges: the current PayPal test amount (PHP 10), and PHP 20 for orders paid before it changed.
+  $test=fn(int $c)=>max(paymentChargeCentavos($due),min($due,$c));
+  return in_array((int)$o['amount_centavos'],[$due,paymentChargeCentavos($due),$test(max(100,(int)env('PAYPAL_TEST_CHARGE_CENTAVOS','1000'))),$test(2000)],true);
  }
  return false;
 }

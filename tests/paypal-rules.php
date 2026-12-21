@@ -18,8 +18,8 @@ $short=['id'=>'ORDER12345','status'=>'COMPLETED','purchase_units'=>[['reference_
 checkPp(paypalVerifyOrder($short,$row,7)[0]==='CAP12345','capture custom_id accepted');
 checkPp(paypalVerifyOrder($short,$row,8)[0]===null,'capture custom_id for another booking rejected');
 checkPp(paypalPeso(2000)==='20.00'&&paypalPeso(59905)==='599.05'&&paypalPeso(5)==='0.05','peso format');
-checkPp(paypalChargeCentavos(59900)===2000,'test charge is PHP 20 for PayPal');
-checkPp(paypalChargeCentavos(1500)===1500,'test charge never above the real price');
+checkPp(paypalChargeCentavos(59900)===1000,'test charge is PHP 10 for PayPal');
+checkPp(paypalChargeCentavos(800)===800,'test charge never above the real price');
 putenv('PAYPAL_MODE=live');putenv('PAYPAL_LIVE_ENABLED=');checkPp(paypalMode()==='sandbox','live needs the second switch');
 putenv('PAYPAL_LIVE_ENABLED=YES');checkPp(paypalMode()==='live','live with both switches');
 putenv('PAYPAL_MODE=sandbox');checkPp(paypalMode()==='sandbox','sandbox default');
