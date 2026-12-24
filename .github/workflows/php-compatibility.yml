@@ -31,9 +31,8 @@ jobs:
           php tests/permission-rules.php
           php tests/technician-rules.php
           php tests/sms-rules.php
+          php tests/person-rules.php
       - run: php tests/gcash-auto-rules.php
-      - name: Verify permanent PayMongo webhook URL
-        run: php tests/payment-webhook-url.php
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

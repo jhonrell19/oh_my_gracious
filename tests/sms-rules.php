@@ -10,7 +10,9 @@ putenv('TEXTBEE_API_KEY=test'); same(smsEnabled(), true, 'texting is on with a k
 putenv('SMS_ENABLED=false'); same(smsEnabled(), false, 'SMS_ENABLED=false turns it off'); putenv('SMS_ENABLED');
 same(normalizePhilippinePhone('0917 123 4567'), '+639171234567', 'local number becomes +63');
 same(normalizePhilippinePhone('12345'), null, 'bad number refused');
-same(smsTrim("Hello\n\n  there"), 'Hello there', 'whitespace collapsed');
+same(smsTrim("Hello   \n\n  there  you"), "Hello\nthere you", 'extra spaces and blank lines collapsed');
+same(strlen(phoneCodeText('123456', ' to change your password')) <= 160, true, 'code text fits in one SMS');
+same((bool)preg_match('/^123456 .*\n@\S+ #123456$/s', phoneCodeText('123456')), true, 'code comes first and the last line allows autofill');
 same(mb_strlen(smsTrim(str_repeat('a', 500))), 300, 'long texts are cut to 300 characters');
 same(smsDailyLimit(), 45, 'default daily limit stays under the free plan');
 $src = file_get_contents(__DIR__ . '/../backend/sms.php');

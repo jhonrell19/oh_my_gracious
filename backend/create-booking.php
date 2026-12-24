@@ -13,7 +13,7 @@ verifyCsrf();
 
 $requestToken=(string)($_POST['booking_request_token']??'');
 if(!preg_match('/^[a-f0-9]{48}$/',$requestToken)||!array_key_exists($requestToken,$_SESSION['booking_requests']??[]))redirectTo('booking.php?error='.urlencode('Please open a fresh booking form.'));
-if($_SESSION['booking_requests'][$requestToken]!==null)redirectTo('booking-history.php?created=1');
+if($_SESSION['booking_requests'][$requestToken]!==null)redirectTo('pay-online.php?id='.(int)$_SESSION['booking_requests'][$requestToken]);
 $userId = (int)$_SESSION['user_id'];
 $date = trim((string)($_POST['booking_date'] ?? ''));
 $time = normalizeSlotTime((string)($_POST['booking_time'] ?? ''));
@@ -79,8 +79,7 @@ if ($designIdRaw !== '' && ctype_digit($designIdRaw)) {
 }
 
 $status = 'Pending';
-$payOnline = (($_POST['pay_choice'] ?? 'salon') === 'online'); // customer's choice on the booking summary
-$paymentMethod = 'Cash';
+$paymentMethod = 'Online'; // customers pay online (PayPal or QR Ph); the front desk takes cash for walk-ins only
 $paymentStatus = 'To Pay';
 $reference = '';
 $source = 'customer';
@@ -112,6 +111,8 @@ try {
         throw new RuntimeException('One or more selected services are unavailable.');
     }
 
+    // Nail art, removal and similar: the customer says hands or feet, and the booking shows it.
+    $services = applyServiceAreas($services, is_array($_POST['service_areas'] ?? null) ? $_POST['service_areas'] : []);
     $quantities = normalizeServiceQuantities($services, $quantityRaw);
     $totals = bookingTotals($services, $quantities);
     $summary = bookingServiceSummary($services, $quantities);
@@ -119,8 +120,6 @@ try {
     $duration = (int)$totals['duration'];
     $amount = (float)$totals['amount'];
     $amountIsEstimate = !empty($totals['estimated']) ? 1 : 0;
-    if ($amountIsEstimate) $payOnline = false;              // estimated prices are paid at the salon
-    $paymentMethod = $payOnline ? 'Online' : 'Cash';
 
     $bookingStmt = $conn->prepare(
         'INSERT INTO bookings(
@@ -225,7 +224,6 @@ try {
             'time' => $time,
             'source' => $source,
             'estimated_amount' => $amountIsEstimate === 1,
-            'pay_choice' => $payOnline ? 'online' : 'salon',
         ]
     );
 
@@ -234,7 +232,7 @@ try {
     $conn->commit();
     omgAfterResponse(function () use ($conn, $bookingId) { require_once __DIR__ . '/email-templates.php'; sendBookingEmail($conn, (int)$bookingId, 'received'); });
     $_SESSION['booking_requests'][$requestToken]=$bookingId;
-    redirectTo($payOnline ? 'pay-online.php?id=' . (int)$bookingId . '&new=1' : 'booking-history.php?created=1');
+    redirectTo('pay-online.php?id=' . (int)$bookingId . '&new=1');
 } catch (Throwable $e) {
     try {
         $conn->rollback();
@@ -245,6 +243,7 @@ try {
 
     $lower = strtolower($e->getMessage());
     $message = (
+        $e instanceof DomainException ||
         str_contains($lower, 'fully booked') ||
         str_contains($lower, 'closed') ||
         str_contains($lower, 'waiting for confirmation') ||

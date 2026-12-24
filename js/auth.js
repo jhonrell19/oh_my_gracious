@@ -31,21 +31,23 @@ async function userLogin(){if(signingIn)return;hideMessage();const id=$('loginId
 async function registerUser(){
   hideMessage();
   const first=$('registerFirstName').value.trim();
+  const middle=$('registerMiddleName').value.trim();
   const last=$('registerLastName').value.trim();
   const email=$('registerEmail').value.trim();
   const phone=$('registerPhone').value.trim();
   const pw=$('registerPassword').value;
   const cp=$('registerConfirmPassword').value;
   if(!first||!last||!email||!phone||!pw||!cp)return showMessage('Complete all required fields.');
-  const namePattern=/^[\p{L}\p{M}]+(?:[ '\-][\p{L}\p{M}]+)*$/u;
-  if(!namePattern.test(first)||!namePattern.test(last))return showMessage('Names may contain letters, spaces, apostrophes, and hyphens only.');
-  if(!/^09\d{9}$/.test(phone))return showMessage('Enter an 11-digit mobile number starting with 09.');
+  const namePattern=/^[\p{L}\p{M}]+(?:[ '.\-]{1,2}[\p{L}\p{M}]+)*\.?$/u;
+  if(!namePattern.test(first)||!namePattern.test(last)||(middle&&!namePattern.test(middle)))return showMessage('Names may contain letters, spaces, periods, apostrophes and hyphens only.');
+  const phoneProblem=omgPhoneProblem(phone);
+  if(phoneProblem){$('registerPhone').focus();return showMessage('Mobile number: '+phoneProblem);}
   if(!strongPassword(pw))return showMessage('Password does not meet the security rules.');
   if(pw!==cp)return showMessage('Passwords do not match.');
   if(!$('registerAllergies').value.trim()){$('registerAllergies').focus();return showMessage('Tell us about any allergies. Enter N/A if you have none.');}
   if(!$('registerConsent').checked)return showMessage('Please confirm the privacy/account terms.');
   const fd=withCsrf(new FormData());
-  [['first_name',first],['last_name',last],['email',email],['phone_number',phone],['password',pw],['confirm_password',cp],['date_of_birth',$('registerDob').value],['nail_preferences',$('registerNailPreferences').value.trim()],['allergy_notes',$('registerAllergies').value.trim()]].forEach(([k,v])=>fd.append(k,v));
+  [['first_name',first],['middle_name',middle],['last_name',last],['name_suffix',$('registerSuffix').value],['email',email],['phone_number',phone],['password',pw],['confirm_password',cp],['date_of_birth',$('registerDob').value],['nail_preferences',$('registerNailPreferences').value.trim()],['allergy_notes',$('registerAllergies').value.trim()]].forEach(([k,v])=>fd.append(k,v));
   try {
     const d = await jsonPost('backend/register.php',fd);
     if (d.status === 'success') {
@@ -82,8 +84,8 @@ async function resendRegistrationEmail(){
 }
 
 function installRegistrationInputGuards(){
-  const sanitizeName=value=>value.replace(/[^\p{L}\p{M} '\-]/gu,'');
-  ['registerFirstName','registerLastName'].forEach(id=>{
+  const sanitizeName=value=>value.replace(/[^\p{L}\p{M} '.\-]/gu,'');
+  ['registerFirstName','registerMiddleName','registerLastName'].forEach(id=>{
     const el=$(id);
     el.addEventListener('input',()=>{
       const before=el.value.slice(0,el.selectionStart ?? el.value.length);
@@ -95,8 +97,6 @@ function installRegistrationInputGuards(){
       }
     });
   });
-  const phone=$('registerPhone');
-  phone.addEventListener('input',()=>{phone.value=phone.value.replace(/\D/g,'').slice(0,11);});
 }
 
 function installPasswordEyeButtons(){

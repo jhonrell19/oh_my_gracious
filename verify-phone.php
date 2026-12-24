@@ -16,7 +16,7 @@ $masked=$u['phone_number']?preg_replace('/^(\+63)(\d{3})\d{4}(\d{3})$/','0$2 •
 $pending=!$sent&&$conn->query('SELECT 1')&&(function()use($conn,$uid){$q=$conn->prepare('SELECT expires_at FROM phone_verification_codes WHERE user_id=?');$q->bind_param('i',$uid);$q->execute();$r=$q->get_result()->fetch_assoc();return $r&&strtotime((string)$r['expires_at'])>time();})();
 $showCode=$sent||$pending;
 ?>
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Verify your mobile number | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=pref1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Verify your mobile number | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=panel1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body>
 <?php require __DIR__.'/includes/customer-nav.php';?>
 <main class="page-wrap narrow">
 <div class="page-heading"><div><h1>Verify your mobile number</h1><p>We text a 6-digit code so the salon can reach you about your appointments.</p></div></div>
@@ -32,12 +32,12 @@ $showCode=$sent||$pending;
 <p class="phone-line">Number: <strong><?=h($masked)?></strong> <a href="account.php">Change</a></p>
 <?php if($showCode):?>
 <form method="post" class="verify-code-form"><?=csrfInput()?><input type="hidden" name="action" value="verify"><input type="hidden" name="next" value="<?=h($next)?>">
-<div class="field"><label for="smsCode">6-digit code</label><input id="smsCode" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus class="code-input"></div>
+<div class="field"><label for="smsCode">6-digit code</label><p class="field-help">It is checked as soon as you enter the last digit.</p><input id="smsCode" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus class="code-input"></div>
 <div class="form-actions"><button class="btn primary">Verify number</button></div></form>
-<form method="post" class="resend-form"><?=csrfInput()?><input type="hidden" name="action" value="send"><input type="hidden" name="next" value="<?=h($next)?>"><p class="muted">Didn't get it? Wait a minute, then <button class="link-button">send a new code</button>.</p></form>
+<?php $wq=$conn->prepare('SELECT last_sent_at FROM phone_verification_codes WHERE user_id=?');$wq->bind_param('i',$uid);$wq->execute();$ls=$wq->get_result()->fetch_assoc();$wait=$ls?max(0,OMG_PHONE_CODE_RESEND_SECONDS-(time()-strtotime((string)$ls['last_sent_at']))):0;?><form method="post" class="resend-form" data-sms-send data-resend-in="<?=$wait?>"><?=csrfInput()?><input type="hidden" name="action" value="send"><input type="hidden" name="next" value="<?=h($next)?>"><p class="muted">Didn't get it? Check that the number above is right. <span data-wait hidden></span> <button class="link-button">Send a new code</button></p></form>
 <?php else:?>
-<form method="post"><?=csrfInput()?><input type="hidden" name="action" value="send"><input type="hidden" name="next" value="<?=h($next)?>"><div class="form-actions"><button class="btn primary">Text me a code</button></div></form>
+<form method="post" data-sms-send><?=csrfInput()?><input type="hidden" name="action" value="send"><input type="hidden" name="next" value="<?=h($next)?>"><div class="form-actions"><button class="btn primary">Text me a code</button></div></form>
 <?php endif;?>
 </section>
 <?php endif;?>
-</main><script src="js/site-ui.js?v=7" defer></script></body></html>
+</main><script src="js/site-ui.js?v=7" defer></script><script src="js/sms-code.js?v=1" defer></script></body></html>

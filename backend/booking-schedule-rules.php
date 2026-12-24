@@ -57,7 +57,7 @@ function customerBookingLimitError(int $upcomingPending, int $upcomingActive): ?
 
 /**
  * Late-arrival policy: a booking that has not been checked in by start + grace minutes is
- * closed automatically. Bookings with a payment in flight (PayMongo checkout or a QR claim
+ * closed automatically. Bookings with a payment in flight (PayPal checkout or a QR claim
  * awaiting staff review) are left for staff, so no customer payment is stranded.
  * Returns the new status ('No-show' for approved bookings, 'Cancelled' for ones the salon
  * never confirmed) or null when nothing should happen.

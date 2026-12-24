@@ -26,6 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $priceMaxRaw = trim((string)($_POST['price_max'] ?? ''));
         $priceMax = null;
         $duration = max(0, (int)($_POST['duration_minutes'] ?? 0));
+        $area = stripos($category, 'nail') !== false && in_array($_POST['body_area'] ?? '', ['hands', 'feet'], true) ? (string)$_POST['body_area'] : null;
         $status = in_array($_POST['status'] ?? 'active', ['active', 'inactive'], true)
             ? (string)$_POST['status']
             : 'active';
@@ -47,11 +48,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($id > 0) {
                     $stmt = $conn->prepare(
                         'UPDATE services
-                         SET service_name=?,category=?,description=?,price=?,price_max=?,pricing_type=?,duration_minutes=?,status=?
+                         SET service_name=?,category=?,description=?,price=?,price_max=?,pricing_type=?,duration_minutes=?,status=?,body_area=?
                          WHERE id=?'
                     );
                     $stmt->bind_param(
-                        'sssddsisi',
+                        'sssddsissi',
                         $name,
                         $category,
                         $desc,
@@ -60,6 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $pricingType,
                         $duration,
                         $status,
+                        $area,
                         $id
                     );
                     $stmt->execute();
@@ -70,11 +72,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stmt = $conn->prepare(
                         'INSERT INTO services(
                             service_name,category,description,price,price_max,pricing_type,
-                            duration_minutes,status,booking_availability,display_order
-                         ) VALUES (?,?,?,?,?,?,?,?,?,999)'
+                            duration_minutes,status,booking_availability,body_area,display_order
+                         ) VALUES (?,?,?,?,?,?,?,?,?,?,999)'
                     );
                     $stmt->bind_param(
-                        'sssddsiss',
+                        'sssddsisss',
                         $name,
                         $category,
                         $desc,
@@ -83,7 +85,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $pricingType,
                         $duration,
                         $status,
-                        $availability
+                        $availability,
+                        $area
                     );
                     $stmt->execute();
                     $newId = (int)$conn->insert_id;
@@ -111,7 +114,7 @@ $like='%'.mb_strtolower($search).'%';$serviceQuery->bind_param('sss',$like,$like
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Services & Pricing | Oh My Gracious</title>
-    <link rel="stylesheet" href="css/style.css?v=pref1">
+    <link rel="stylesheet" href="css/style.css?v=panel1">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
 <body>
 <?php require __DIR__.'/includes/owner-nav.php'; ?>
@@ -143,6 +146,12 @@ $like='%'.mb_strtolower($search).'%';$serviceQuery->bind_param('sss',$like,$like
             <div class="field">
                 <label>Name</label>
                 <input name="service_name" required>
+            </div>
+
+            <div class="field">
+                <label>Hands or feet</label>
+                <select name="body_area"><option value="">Either / not a nail service</option><option value="hands">Hands (manicure)</option><option value="feet">Feet (pedicure)</option></select>
+                <small>For nail services only.</small>
             </div>
 
             <div class="field">
@@ -207,6 +216,7 @@ $like='%'.mb_strtolower($search).'%';$serviceQuery->bind_param('sss',$like,$like
                 <tr>
                     <th>Category</th>
                     <th>Service</th>
+                    <th>Hands or feet</th>
                     <th>Description</th>
                     <th>Pricing</th>
                     <th>Price</th>
@@ -223,6 +233,7 @@ $like='%'.mb_strtolower($search).'%';$serviceQuery->bind_param('sss',$like,$like
                     <tr>
                         <td><input form="<?=$formId?>" name="category" value="<?=h($s['category'])?>"></td>
                         <td><input form="<?=$formId?>" name="service_name" value="<?=h($s['service_name'])?>"></td>
+                        <td><?php if (stripos((string)$s['category'], 'nail') !== false): ?><select form="<?=$formId?>" name="body_area" aria-label="Hands or feet"><?php foreach (['' => 'Either', 'hands' => 'Hands', 'feet' => 'Feet'] as $av => $al): ?><option value="<?=$av?>" <?=(string)($s['body_area'] ?? '') === $av ? 'selected' : ''?>><?=$al?></option><?php endforeach; ?></select><?php else: ?><span class="muted">—</span><?php endif; ?></td>
                         <td><input form="<?=$formId?>" name="description" value="<?=h((string)$s['description'])?>"></td>
                         <td>
                             <select form="<?=$formId?>" name="pricing_type">

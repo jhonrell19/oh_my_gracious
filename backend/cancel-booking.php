@@ -29,7 +29,7 @@ try {
     if($refund){$p=$conn->prepare("UPDATE payments SET status='Refund Required' WHERE booking_id=? AND status='Paid'");$p->bind_param('i',$id);$p->execute();}
     audit($conn,'booking_cancelled','booking',$id,['source'=>'customer','refund_required'=>$refund]);
     createNotification($conn, $userId, 'Booking cancelled', 'You cancelled booking #' . $id . '.', 'booking-history.php');
-notifyActiveStaff($conn, $refund?'Refund needed':'Customer cancellation', 'Booking #' . $id . ' was cancelled by the customer'.($refund?' after paying online. Refund it in PayMongo / PayPal, then mark it refunded.':'.'), 'admin-bookings.php');
+notifyActiveStaff($conn, $refund?'Refund needed':'Customer cancellation', 'Booking #' . $id . ' was cancelled by the customer'.($refund?' after paying online. Refund it in PayPal, then mark it refunded.':'.'), 'admin-bookings.php');
 require_once __DIR__ . '/technician-helper.php'; notifyTechnicianOfBooking($conn, $id, 'Appointment cancelled', bookingSummaryForTech($conn, $id) . ' was cancelled by the customer.');
 $conn->commit();omgAfterResponse(function()use($conn,$id){require_once __DIR__.'/email-templates.php';sendBookingEmail($conn,(int)$id,'cancelled_customer');});redirectTo('booking-history.php?cancelled='.($refund?'refund':'1'));
 } catch(Throwable $e) {

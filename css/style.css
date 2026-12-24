@@ -3557,3 +3557,18 @@ body{background-color:#f1e7e2;background-image:linear-gradient(rgba(241,231,226,
 /* Actions menu floats above the table: opening it never stretches or shifts the row (panel revision) */
 .action-menu[open]>.action-stack,.action-menu[open]>form.stack{position:fixed;z-index:80;margin:0;max-height:min(70vh,26rem);overflow:auto;background:var(--surface,#fff);box-shadow:0 14px 36px rgba(43,29,34,.18);border:1px solid var(--line,#eadcd6);border-radius:12px;padding:8px}
 .action-menu[open]>.action-stack:not([style*="top"]),.action-menu[open]>form.stack:not([style*="top"]){visibility:hidden}
+
+/* ---- Panel revisions, December 2026 ---- */
+.phone-note{min-height:1.2em;margin-top:4px}.phone-note.is-bad{color:#8a2626}.phone-note.is-ok{color:#24613b}
+[data-ph-mobile][aria-invalid=true]{border-color:#b24a4a}
+.service-area{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin:0 0 10px 34px;padding:0;border:0}
+.service-area[hidden]{display:none}
+.service-area legend{float:left;margin-right:4px;padding:0;color:#7a6168;font-size:.92rem}
+.service-area label{display:inline-flex;align-items:center;gap:6px;min-height:36px;cursor:pointer}
+.service-area input{accent-color:#8e4b5f;width:18px;height:18px;margin:0}
+.service-category-label[data-category-label="Hands: manicure"] .tip{--shade:#d98a9b}
+.service-category-label[data-category-label="Feet: pedicure"] .tip{--shade:#8e4b5f}
+.service-category-label[data-category-label="Nails: hands or feet"] .tip{--shade:#c9b3a6}
+.pay-methods-info{list-style:none;margin:12px 0;padding:0;display:grid;gap:10px}
+.pay-methods-info li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 14px;border:1px solid #eadcd6;border-radius:12px;background:#fff}
+.final-price-form{display:grid;gap:6px}.final-price-form input{width:100%;min-width:0}

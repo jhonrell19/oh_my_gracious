@@ -10,7 +10,7 @@ try{
         $p = $conn->prepare('SELECT gateway FROM payments WHERE booking_id=? FOR UPDATE');
         $p->bind_param('i', $id); $p->execute();
         if (($p->get_result()->fetch_assoc()['gateway'] ?? '') !== 'manual') {
-            throw new RuntimeException('Online payments must be confirmed by PayMongo.');
+            throw new RuntimeException('This customer started an online payment. It is marked paid automatically once PayPal or QR Ph confirms it.');
         }
     }
     $uid=(int)$_SESSION['user_id'];$release=false;

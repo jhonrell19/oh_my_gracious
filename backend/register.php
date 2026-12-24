@@ -7,14 +7,12 @@ require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/csrf.php';
 verifyCsrf();require_once __DIR__.'/security.php';try{securityThrottle($conn,'register-ip',clientIp(),20);}catch(Throwable $e){jsonResponse('error','Too many registrations. Wait 15 minutes.',[],429);}
 
-$firstName = trim((string)($_POST['first_name'] ?? ''));
-$lastName = trim((string)($_POST['last_name'] ?? ''));
-$fullName = trim($firstName.' '.$lastName);
-if ($firstName === '' || $lastName === '' || strlen($firstName) > 80 || strlen($lastName) > 80 || strlen($fullName) > 160
-    || preg_match('/^[\p{L}\p{M}]+(?:[\x27 -][\p{L}\p{M}]+)*$/u', $firstName) !== 1
-    || preg_match('/^[\p{L}\p{M}]+(?:[\x27 -][\p{L}\p{M}]+)*$/u', $lastName) !== 1) {
-    jsonResponse('error','Please enter a valid first name and last name.',[],422);
-}
+require_once __DIR__ . '/person-rules.php';
+[$name, $nameError] = readNameParts($_POST);
+if ($nameError !== null) jsonResponse('error', $nameError, [], 422);
+$fullName = $name['full'];
+$phoneProblem = mobileNumberProblem((string)($_POST['phone_number'] ?? ''));
+if ($phoneProblem !== null) jsonResponse('error', 'Mobile number: ' . $phoneProblem, [], 422);
 $email = strtolower(trim((string)($_POST['email'] ?? '')));
 $phone = normalizePhilippinePhone((string)($_POST['phone_number'] ?? ''));
 $password = (string)($_POST['password'] ?? '');
@@ -66,8 +64,8 @@ $expires = date('Y-m-d H:i:s', time() + 3600);
 
 try {
     $conn->begin_transaction();
-    $stmt = $conn->prepare('INSERT INTO users (full_name,email,phone_number,password_hash,date_of_birth,preferred_technician_id,nail_preferences,allergy_notes,role,account_status) VALUES (?,?,?,?,?,?,?,?,?,?)');
-    $stmt->bind_param('sssssissss', $fullName, $email, $phone, $passwordHash, $dobValue, $techId, $nailPreferences, $allergyNotes, $role, $status);
+    $stmt = $conn->prepare('INSERT INTO users (full_name,email,phone_number,password_hash,date_of_birth,preferred_technician_id,nail_preferences,allergy_notes,role,account_status,first_name,middle_name,last_name,name_suffix) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+    $stmt->bind_param('sssssissssssss', $fullName, $email, $phone, $passwordHash, $dobValue, $techId, $nailPreferences, $allergyNotes, $role, $status, $name['first'], $name['middle'], $name['last'], $name['suffix']);
     $stmt->execute();
     $userId = (int)$conn->insert_id;
 

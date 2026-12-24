@@ -17,7 +17,9 @@ verifyCsrf();
 
 $userId = (int) $_SESSION['user_id'];
 
-$full = trim((string) ($_POST['full_name'] ?? ''));
+require_once __DIR__ . '/person-rules.php';
+[$name, $nameError] = readNameParts($_POST);
+$full = (string) ($name['full'] ?? '');
 $phone = normalizePhilippinePhone(
     (string) ($_POST['phone_number'] ?? '')
 );
@@ -42,11 +44,10 @@ if ($allergies === '') {
     redirectTo('account.php?error=' . urlencode('Allergies are required. Enter N/A if you have none.'));
 }
 
-if ($full === '' || $phone === null) {
-    redirectTo(
-        'account.php?error=' .
-        urlencode('Full name and a valid phone number are required.')
-    );
+if ($nameError !== null) redirectTo('account.php?error=' . urlencode($nameError));
+$phoneProblem = mobileNumberProblem((string) ($_POST['phone_number'] ?? ''));
+if ($phoneProblem !== null || $phone === null) {
+    redirectTo('account.php?error=' . urlencode('Mobile number: ' . ($phoneProblem ?? 'Enter an 11-digit number starting with 09.')));
 }
 
 
@@ -127,6 +128,10 @@ $stmt = $conn->prepare(
     "UPDATE users
      SET
         full_name = ?,
+        first_name = ?,
+        middle_name = ?,
+        last_name = ?,
+        name_suffix = ?,
         phone_number = ?,
         date_of_birth = ?,
         nail_preferences = ?,
@@ -135,8 +140,12 @@ $stmt = $conn->prepare(
 );
 
 $stmt->bind_param(
-    'sssssi',
+    'sssssssssi',
     $full,
+    $name['first'],
+    $name['middle'],
+    $name['last'],
+    $name['suffix'],
     $phone,
     $dobValue,
     $prefs,

@@ -50,7 +50,7 @@ function smsLog(mysqli|PgMysqliConnection $conn, ?int $userId, string $phone, st
 /** Pure: keep a text to one SMS where possible (160 GSM characters). */
 function smsTrim(string $message, int $max = 300): string
 {
-    $message = trim(preg_replace('/\s+/u', ' ', $message) ?? '');
+    $message = trim(preg_replace(['/[^\S\n]+/u', '/ ?\n\s*/u'], [' ', "\n"], $message) ?? '');
     return mb_strlen($message) > $max ? mb_substr($message, 0, $max - 1) . '…' : $message;
 }
 
@@ -116,13 +116,23 @@ function smsBookingLine(mysqli|PgMysqliConnection $conn, int $bookingId): string
 /* ---------------- Mobile number verification ---------------- */
 
 const OMG_PHONE_CODE_MINUTES = 10;
-const OMG_PHONE_CODE_RESEND_SECONDS = 60;
+const OMG_PHONE_CODE_RESEND_SECONDS = 30;
 const OMG_PHONE_CODE_MAX_SENDS = 5;
 const OMG_PHONE_CODE_MAX_ATTEMPTS = 5;
 
 function phoneVerificationRequired(mysqli|PgMysqliConnection $conn): bool
 {
     return smsEnabled() && smsReady($conn);
+}
+
+/**
+ * The code comes first and the text stays within one SMS (160 characters), so it arrives as a single message.
+ * The last line lets Android Chrome fill the code in by itself.
+ */
+function phoneCodeText(string $code, string $what = ''): string
+{
+    $host = (string)parse_url(APP_URL, PHP_URL_HOST);
+    return $code . ' is your Oh My Gracious code' . $what . '. Valid for ' . OMG_PHONE_CODE_MINUTES . " minutes. Do not share it.\n@" . $host . ' #' . $code;
 }
 
 /** Send a fresh 6-digit code. Throws DomainException with a user-facing reason. */
@@ -135,7 +145,7 @@ function sendPhoneCode(mysqli|PgMysqliConnection $conn, int $userId, string $pho
     $sends = 0;
     if ($row) {
         $last = strtotime((string)$row['last_sent_at']);
-        if (time() - $last < OMG_PHONE_CODE_RESEND_SECONDS) throw new DomainException('Wait a minute before asking for another code.');
+        if (time() - $last < OMG_PHONE_CODE_RESEND_SECONDS) throw new DomainException('Wait ' . OMG_PHONE_CODE_RESEND_SECONDS . ' seconds before asking for another code.');
         $sends = date('Y-m-d', $last) === date('Y-m-d') ? (int)$row['sends_today'] : 0;
         if ($sends >= OMG_PHONE_CODE_MAX_SENDS) throw new DomainException('Too many codes today. Try again tomorrow, or ask the salon to help.');
     }
@@ -146,7 +156,7 @@ function sendPhoneCode(mysqli|PgMysqliConnection $conn, int $userId, string $pho
         ON CONFLICT (user_id) DO UPDATE SET phone=EXCLUDED.phone,code_hash=EXCLUDED.code_hash,expires_at=EXCLUDED.expires_at,attempts=0,sends_today=EXCLUDED.sends_today,last_sent_at=now()');
     $u->bind_param('isssi', $userId, $phone, $hash, $expires, $sends); $u->execute();
     $what = $usedFor !== '' ? ' to ' . $usedFor : '';
-    if (!sendSms($conn, $phone, 'Oh My Gracious code' . $what . ': ' . $code . '. It expires in ' . OMG_PHONE_CODE_MINUTES . ' minutes. Do not share it with anyone.', $usedFor !== '' ? 'security_code' : 'phone_code', $userId, 'high')) {
+    if (!sendSms($conn, $phone, phoneCodeText($code, $what), $usedFor !== '' ? 'security_code' : 'phone_code', $userId, 'high')) {
         throw new DomainException('The text could not be sent right now. Try again in a few minutes.');
     }
 }

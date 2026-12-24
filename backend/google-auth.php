@@ -29,6 +29,9 @@ try {
     $name = trim((string)($profile['name'] ?? ''));
     if ($providerId === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) throw new RuntimeException('Google profile is incomplete.');
     if ($name === '') $name = $email;
+    require_once __DIR__ . '/person-rules.php';
+    $given = trim((string)($profile['given_name'] ?? '')); $family = trim((string)($profile['family_name'] ?? ''));
+    if (!validNamePart($given) || !validNamePart($family)) $given = $family = null; // My account asks for them instead
 
     $conn->begin_transaction();
 
@@ -101,8 +104,8 @@ try {
         } else {
             $role = 'user';
             $status = 'active';
-            $create = $conn->prepare('INSERT INTO users(full_name,email,role,account_status,email_verified_at) VALUES (?,?,?,?,NOW())');
-            $create->bind_param('ssss', $name, $email, $role, $status);
+            $create = $conn->prepare('INSERT INTO users(full_name,email,role,account_status,email_verified_at,first_name,last_name) VALUES (?,?,?,?,NOW(),?,?)');
+            $create->bind_param('ssssss', $name, $email, $role, $status, $given, $family);
             $create->execute();
             $userId = (int)$conn->insert_id;
             $link = $conn->prepare("INSERT INTO auth_identities(user_id,provider,provider_user_id) VALUES (?,'google',?)");
