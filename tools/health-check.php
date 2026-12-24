@@ -104,7 +104,7 @@ if ($tableResults['services']) {
 
   <section class="panel">
     <h2>Payments</h2>
-    <p>Pay at Salon / Cash: ✅ Enabled</p>
+    <p>Online payment: PayPal and QR Ph</p>
     <p>Online gateway: ○ Intentionally deferred until operational testing is complete</p>
   </section>
 </main>

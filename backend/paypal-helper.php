@@ -134,7 +134,7 @@ function paypalStartForBooking(mysqli|PgMysqliConnection $conn, int $bookingId, 
     try {
         $s = $conn->prepare('SELECT * FROM bookings WHERE id=? AND user_id=?');
         $s->bind_param('ii', $bookingId, $userId); $s->execute(); $b = $s->get_result()->fetch_assoc();
-        if (!$b || !in_array($b['status'], ['Pending', 'Approved'], true) || !empty($b['amount_is_estimate'])
+        if (!$b || !in_array($b['status'], ['Pending', 'Approved'], true)
             || strtotime($b['booking_date'] . ' ' . $b['booking_time']) <= time()) {
             throw new RuntimeException('This appointment is not eligible for online payment.');
         }
@@ -142,12 +142,7 @@ function paypalStartForBooking(mysqli|PgMysqliConnection $conn, int $bookingId, 
         $s = $conn->prepare('SELECT * FROM payments WHERE booking_id=?');
         $s->bind_param('i', $bookingId); $s->execute(); $p = $s->get_result()->fetch_assoc();
         if (!$p || !in_array($p['status'], ['To Pay', 'Pending Online Payment'], true)) throw new RuntimeException('This payment cannot be collected.');
-        // One online checkout per booking: never open PayPal next to a PayMongo checkout (double payment).
-        $s = $conn->prepare('SELECT checkout_url FROM payment_checkout_requests WHERE booking_id=? AND checkout_url IS NOT NULL');
-        $s->bind_param('i', $bookingId); $s->execute();
-        if ($s->get_result()->fetch_assoc() || $p['gateway'] === 'paymongo') {
-            throw new RuntimeException('A PayMongo checkout is already open for this booking. Finish it there, or ask the salon to reset it.');
-        }
+        if (!in_array($p['gateway'], ['manual', 'paypal'], true)) throw new RuntimeException('Another payment method is already in progress for this booking.');
         $real = paypalRealDue($conn, $b, $p);
         $charge = paypalChargeCentavos($real);
         $mode = paypalMode();

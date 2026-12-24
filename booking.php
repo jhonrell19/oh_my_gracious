@@ -28,19 +28,22 @@ $needsPhoneCheck = !$needsProfile && phoneVerificationRequired($conn) && empty($
 
 $serviceRows = $conn->query(
     "SELECT id,service_name,category,description,price,price_max,pricing_type,
-            duration_minutes,booking_availability,unavailable_reason,display_order
+            duration_minutes,booking_availability,unavailable_reason,display_order,body_area
      FROM services
      WHERE status='active'
      ORDER BY category,display_order,service_name"
 )->fetch_all(MYSQLI_ASSOC);
+require_once __DIR__ . '/backend/service-area.php';
+foreach ($serviceRows as &$serviceRow) $serviceRow['group'] = serviceGroupLabel($serviceRow); // manicure and pedicure are listed apart
+unset($serviceRow);
 // List categories in the owner's menu order (the first service's position), not alphabetically.
 $categoryRank = [];
 foreach ($serviceRows as $i => $serviceRow) {
-    $key = trim((string)$serviceRow['category']) ?: 'General';
+    $key = $serviceRow['group'];
     $categoryRank[$key] = min($categoryRank[$key] ?? PHP_INT_MAX, (int)($serviceRow['display_order'] ?? $i));
 }
 usort($serviceRows, static function (array $a, array $b) use ($categoryRank): int {
-    $ca = trim((string)$a['category']) ?: 'General'; $cb = trim((string)$b['category']) ?: 'General';
+    $ca = $a['group']; $cb = $b['group'];
     return [$categoryRank[$ca], $ca, (int)($a['display_order'] ?? 0), $a['service_name']] <=> [$categoryRank[$cb], $cb, (int)($b['display_order'] ?? 0), $b['service_name']];
 });
 /** A description worth showing: skip ones that only repeat the service name or its per-nail price. */
@@ -54,7 +57,7 @@ function menuDescription(array $s): string {
 
 $categories = [];
 foreach ($serviceRows as $serviceRow) {
-    $category = trim((string)$serviceRow['category']) ?: 'General';
+    $category = $serviceRow['group'];
     $categories[$category] = true;
 }
 $categories = array_keys($categories);
@@ -62,6 +65,8 @@ $categories = array_keys($categories);
 require_once __DIR__ . '/backend/gallery-helper.php';
 $inspirations = galleryPublished($conn, 60);
 
+require_once __DIR__ . '/backend/paypal-helper.php';
+$paypalOn = paypalEnabled($conn); $qrOn = qrphEnabled($conn);
 $days = (int)getSetting($conn, 'booking_days_ahead', '90');
 $cancelCutoff = (int)getSetting($conn, 'customer_cancel_cutoff_minutes', '15');
 $prefInspiration = (int)($_GET['inspiration'] ?? 0);
@@ -90,7 +95,7 @@ function servicePriceText(array $service): string
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Book Appointment | Oh My Gracious</title>
-    <link rel="stylesheet" href="css/style.css?v=pref1">
+    <link rel="stylesheet" href="css/style.css?v=panel1">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
 <body>
 <?php require __DIR__.'/includes/customer-nav.php'; ?>
@@ -99,7 +104,7 @@ function servicePriceText(array $service): string
     <div class="page-heading">
         <div>
             <h1>Book a visit</h1>
-            <p>Pick your services, then a time. The salon confirms your booking.</p>
+            <p>Pick your services, choose a time, then pay online to confirm.</p>
         </div>
     </div>
 
@@ -111,7 +116,7 @@ function servicePriceText(array $service): string
         <div class="alert warning">
             <strong>Verify your mobile number to book.</strong>
             We text you a 6-digit code so the salon can reach you about your appointment.
-            <a href="verify-phone.php?next=booking.php">Verify my number</a>
+            <form method="post" action="verify-phone.php" class="inline-form" data-sms-send><?=csrfInput()?><input type="hidden" name="action" value="send"><input type="hidden" name="next" value="booking.php"><button class="btn primary small">Text me the code</button></form>
         </div>
     <?php elseif ($needsProfile): ?>
         <div class="alert warning">
@@ -127,7 +132,7 @@ function servicePriceText(array $service): string
                 <div class="section-heading">
                     <div>
                         <h2>1. Choose services</h2>
-                        <p>Choose one or more. For per-nail services, set how many nails (1–10).</p>
+                        <p>Choose one or more. Manicures and pedicures are listed separately. For nail art, removal and repairs, say if it is for your hands or feet.</p>
                     </div>
                 </div>
 
@@ -145,10 +150,11 @@ function servicePriceText(array $service): string
                     <?php $lastCategory = null; ?>
                     <?php foreach ($serviceRows as $s): ?>
                         <?php
-                        $category = trim((string)$s['category']) ?: 'General';
+                        $category = $s['group'];
+                        $area = serviceArea($s);
                         $available = $s['booking_availability'] === 'available';
                         $pricingType = (string)($s['pricing_type'] ?? 'fixed');
-                        $searchText = strtolower($s['service_name'] . ' ' . $category . ' ' . ($s['description'] ?? ''));
+                        $searchText = strtolower($s['service_name'] . ' ' . $category . ' ' . $s['category'] . ' ' . ($s['description'] ?? ''));
                         ?>
 
                         <?php if ($lastCategory !== $category): $lastCategory = $category; ?>
@@ -170,6 +176,7 @@ function servicePriceText(array $service): string
                                     data-price="<?=h((string)$s['price'])?>"
                                     data-duration="<?= (int)$s['duration_minutes']?>"
                                     data-pricing-type="<?=h($pricingType)?>"
+                                    data-area="<?=h($area)?>"
                                     <?=$available ? '' : 'disabled'?>
                                 >
                                 <span class="service-text">
@@ -178,7 +185,7 @@ function servicePriceText(array $service): string
                                     <?php if ((int)$s['duration_minutes'] > 0): ?><small>About <?= (int)$s['duration_minutes']?> min</small><?php endif; ?>
 
                                     <?php if ($pricingType === 'range'): ?>
-                                        <small class="range-price-note">Final price is confirmed by the salon based on the service required.</small>
+                                        <small class="range-price-note">You pay the starting price now. The salon confirms the final price on the day.</small>
                                     <?php endif; ?>
 
                                     <?php if (!$available): ?>
@@ -188,6 +195,13 @@ function servicePriceText(array $service): string
                                 <b class="service-price"><?=h(servicePriceText($s))?></b>
                             </label>
 
+                            <?php if ($area === 'either' && $available): ?>
+                                <fieldset class="service-area" data-area-for="<?= (int)$s['id']?>" hidden disabled>
+                                    <legend>Where?</legend>
+                                    <label><input type="radio" name="service_areas[<?= (int)$s['id']?>]" value="hands" required> Hands</label>
+                                    <label><input type="radio" name="service_areas[<?= (int)$s['id']?>]" value="feet"> Feet</label>
+                                </fieldset>
+                            <?php endif; ?>
                             <?php if ($pricingType === 'per_nail' && $available): ?>
                                 <div class="service-quantity">
                                     <label for="qty-<?= (int)$s['id']?>">Nails</label>
@@ -221,7 +235,7 @@ function servicePriceText(array $service): string
                     <div>
                         <span id="totalLabel">No services chosen yet</span>
                         <strong id="totalText">₱0.00</strong>
-                        <small id="rangeNotice" class="hidden">Range-priced services use the minimum shown price until the salon confirms the final amount.</small>
+                        <small id="rangeNotice" class="hidden">For services with a price range, you pay the starting price now.</small>
                     </div>
                 </div>
             </section>
@@ -266,21 +280,20 @@ function servicePriceText(array $service): string
 
             <section>
                 <h2>4. Payment</h2>
-                <input type="hidden" name="payment_method" value="Cash">
-                <div class="pay-choice" role="radiogroup" aria-label="How will you pay?">
-                    <label class="pay-choice-card"><input type="radio" name="pay_choice" value="salon" checked>
-                        <span><strong>Pay at Salon</strong><small>Pay in cash or by card when you arrive.</small></span></label>
-                    <label class="pay-choice-card" id="payOnlineCard"><input type="radio" name="pay_choice" value="online" id="payOnlineRadio">
-                        <span><strong>Pay Online</strong><small>Pay right after booking with GCash, Maya, card or PayPal.</small></span></label>
-                </div>
-                <p class="field-help" id="payOnlineNote" hidden>Online payment isn't available for services with estimated prices. They are paid at the salon after the final price is confirmed.</p>
+                <p>Pay online right after booking. Your booking is confirmed as soon as the payment is received.</p>
+                <ul class="pay-methods-info">
+                    <?php if ($paypalOn): ?><li><span class="pm-badges"><b class="pm paypal">PayPal</b><b class="pm card">Card</b></span> PayPal account, debit card or credit card</li><?php endif; ?>
+                    <?php if ($qrOn): ?><li><span class="pm-badges"><b class="pm gcash">GCash</b><b class="pm qr">QR Ph</b></span> Scan the salon's QR code with GCash, Maya or a bank app</li><?php endif; ?>
+                </ul>
+                <?php if (!$paypalOn && !$qrOn): ?><p class="alert warning">Online payment is not available right now. You can still book; the salon will contact you about payment.</p><?php endif; ?>
+                <p class="field-help" id="payRangeNote" hidden>One of your services has a price range. You pay its starting price now and settle any difference with the receptionist on the day.</p>
             <div class="alert info checkout-policy">
     <strong>Cancellation and payment policy:</strong>
     You can cancel within <?= (int)$cancelCutoff ?> minutes after booking, as long as it is not paid yet.
     After that, contact the salon.
 </div>
 
-<?php if($depositEnabled):?><p class="alert info">Online deposit: up to ₱<?=number_format($depositAmount/100,2)?>, deducted from your service total. For a lower-priced booking, pay the full total. Any remaining balance is collected at the salon. Estimated services are paid at the salon.</p><?php endif;?>
+<?php if($depositEnabled):?><p class="alert info">Online deposit: up to ₱<?=number_format($depositAmount/100,2)?>, deducted from your service total. For a lower-priced booking, pay the full total. Any remaining balance is collected at the salon.</p><?php endif;?>
             </section>
 
 <p id="wizardError" class="alert error" role="alert" hidden></p><div class="wizard-bar"><p id="wizardProgress" role="status"></p><div class="button-row"><button type="button" class="btn secondary" id="wizardBack" hidden>Back</button><button type="button" class="btn primary" id="wizardNext" hidden>Continue</button><button class="btn primary" type="submit">Review booking</button></div></div>
@@ -308,7 +321,7 @@ function servicePriceText(array $service): string
         <dd id="reviewDesign"></dd>
 
         <dt>Payment</dt>
-        <dd id="reviewPayment">Pay at Salon</dd>
+        <dd id="reviewPayment">Online: <?=h(implode(' or ', array_filter([$paypalOn ? 'PayPal' : '', $qrOn ? 'QR Ph (GCash, Maya, banks)' : ''])) ?: 'the salon will contact you')?></dd>
 
         <dt>Notes</dt>
         <dd id="reviewNotes"></dd>
@@ -321,17 +334,15 @@ function servicePriceText(array $service): string
     </div>
 
     <p id="reviewPriceNote" hidden>
-        This is a starting estimate. The salon will confirm the final price.
+        You pay this starting price now. If the final price is higher, you settle the difference with the receptionist on the day.
     </p>
-
-    <p>Your appointment remains subject to salon approval.</p>
 
     <div class="review-actions">
         <button type="button" class="btn secondary" id="editBooking">
             Edit booking
         </button>
         <button type="button" class="btn primary" id="confirmBooking">
-            Confirm booking
+            Confirm and pay
         </button>
     </div>
 </dialog>
@@ -509,7 +520,7 @@ async function loadTimes() {
 
         timeEl.append(new Option('Select booking time', ''));
         data.times.forEach(slot => {
-            const option = new Option(slot.available ? slot.label + ' (ends ' + slot.end_time + ')' : slot.label, slot.value);
+            const option = new Option(slot.available && data.estimated_duration > 0 ? slot.label + ' (ends ' + slot.end_time + ')' : slot.label, slot.value);
             option.disabled = !slot.available;
             timeEl.append(option);
         });
@@ -545,15 +556,25 @@ function filterServices() {
 }
 
 checks.forEach(check => check.addEventListener('change', updateSummary));
-// Estimated-price services can't be paid online: lock the choice to Pay at Salon.
-function syncPayChoice() {
-    const estimate = checks.some(c => c.checked && c.dataset.pricingType === 'range');
-    const radio = document.getElementById('payOnlineRadio'); if (!radio) return;
-    radio.disabled = estimate; document.getElementById('payOnlineCard').classList.toggle('is-disabled', estimate);
-    document.getElementById('payOnlineNote').hidden = !estimate;
-    if (estimate && radio.checked) document.querySelector('input[name="pay_choice"][value="salon"]').checked = true;
+// Nail art, removal and repairs: ask hands or feet, and pick it for the customer when only one is booked.
+const areaSets = [...document.querySelectorAll('.service-area')];
+function syncAreas() {
+    const booked = new Set(checks.filter(c => c.checked && ['hands', 'feet'].includes(c.dataset.area)).map(c => c.dataset.area));
+    const only = booked.size === 1 ? [...booked][0] : '';
+    areaSets.forEach(set => {
+        const check = checks.find(c => c.value === set.dataset.areaFor), on = check.checked && !check.disabled;
+        set.hidden = !on; set.disabled = !on;
+        if (!on) { set.querySelectorAll('input').forEach(r => { r.checked = false; }); delete set.dataset.touched; return; }
+        if (!set.dataset.touched) set.querySelectorAll('input').forEach(r => { r.checked = r.value === only; });
+    });
+    document.getElementById('payRangeNote').hidden = !checks.some(c => c.checked && c.dataset.pricingType === 'range');
 }
-checks.forEach(check => check.addEventListener('change', syncPayChoice)); syncPayChoice();
+areaSets.forEach(set => set.addEventListener('change', () => { set.dataset.touched = '1'; }));
+checks.forEach(check => check.addEventListener('change', syncAreas)); syncAreas();
+function areaOf(check) {
+    if (check.dataset.area !== 'either') return check.dataset.area;
+    return document.querySelector('.service-area[data-area-for="' + check.value + '"] input:checked')?.value || '';
+}
 quantities.forEach(input => input.addEventListener('input', updateSummary));
 dateEl.addEventListener('change', loadTimes);
 technicianEl?.addEventListener('change',loadTimes);
@@ -587,8 +608,10 @@ function fillBookingReview() {
 
         const item = document.createElement('li');
 
+        const area = areaOf(check);
+
         item.textContent =
-            name +
+            (area ? (area === 'hands' ? 'Hands: ' : 'Feet: ') : '') + name +
             (isPerNail ? ' — ' + quantity + ' nail(s)' : '') +
             ' — ' +
             (isRange ? 'From ' : '') +
@@ -611,7 +634,7 @@ function fillBookingReview() {
         day: 'numeric'
     }));
 
-    reviewText('reviewTime', timeEl.selectedOptions[0].textContent);
+    reviewText('reviewTime', timeEl.selectedOptions[0].textContent.split(' — ')[0]);
     reviewText('reviewDuration', durationEl.textContent);
 
     const inspiration = bookingForm.querySelector('[name="inspiration_photo_id"]:checked');
@@ -619,14 +642,12 @@ function fillBookingReview() {
 
     const notes = bookingForm.querySelector('[name="notes"]').value.trim();
     reviewText('reviewNotes', notes || 'None');
-    const online = document.querySelector('input[name="pay_choice"]:checked')?.value === 'online';
-    reviewText('reviewPayment', online ? 'Pay Online — you will choose GCash, Maya, card or PayPal next' : 'Pay at Salon');
-    confirmBookingButton.textContent = online ? 'Confirm and pay' : 'Confirm booking';
+    confirmBookingButton.textContent = 'Confirm and pay';
 
     reviewText('reviewTotalLabel', totalLabel.textContent);
     reviewText('reviewTotal', totalEl.textContent);
     const deposit=document.getElementById('reviewDeposit');
-    if(deposit){const range=checks.some(c=>c.checked&&c.dataset.pricingType==='range');const total=checks.filter(c=>c.checked).reduce((sum,c)=>sum+Math.round(Number(c.dataset.price)*100)*quantityFor(c),0);const due=Math.min(total,Number(deposit.dataset.depositCents));deposit.textContent=range?'Estimated-price services: pay at the salon.':'Initial payment: ₱'+(due/100).toFixed(2)+' · Remaining at salon: ₱'+((total-due)/100).toFixed(2);}
+    if(deposit){const range=checks.some(c=>c.checked&&c.dataset.pricingType==='range');const total=checks.filter(c=>c.checked).reduce((sum,c)=>sum+Math.round(Number(c.dataset.price)*100)*quantityFor(c),0);const due=Math.min(total,Number(deposit.dataset.depositCents));deposit.textContent=range?'You pay the starting price now.':'Initial payment: ₱'+(due/100).toFixed(2)+' · Remaining at salon: ₱'+((total-due)/100).toFixed(2);}
 
     document.getElementById('reviewPriceNote').hidden =
         !checks.some(check =>
@@ -702,7 +723,7 @@ window.addEventListener('pageshow', () => {
     bookingConfirmed = false;
     bookingSubmitting = false;
     confirmBookingButton.disabled = false;
-    confirmBookingButton.textContent = document.querySelector('input[name="pay_choice"]:checked')?.value === 'online' ? 'Confirm and pay' : 'Confirm booking';
+    confirmBookingButton.textContent = 'Confirm and pay';
     editBookingButton.disabled = false;
     reviewButton.disabled = false;
 
@@ -713,7 +734,7 @@ filterServices();
 updateSummary();
 </script>
 <?php endif; ?>
-<script src="js/site-ui.js?v=7" defer></script><script src="js/booking-wizard.js?v=2" defer></script></body><script>
+<script src="js/site-ui.js?v=7" defer></script><script src="js/booking-wizard.js?v=2" defer></script><?php if ($needsPhoneCheck): ?><script src="js/sms-code.js?v=1" defer></script><?php endif; ?></body><script>
 function goBack() {
     if (window.history.length > 1) {
         window.history.back();

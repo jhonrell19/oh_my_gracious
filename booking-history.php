@@ -22,11 +22,11 @@ $totalRows=(int)$count[0]['n'];$perPage=8;$pages=max(1,(int)ceil($totalRows/$per
 $historyRows=facultyQuery($conn,"SELECT b.*,p.method AS p_method,p.status AS p_status,p.gateway AS p_gateway,p.reference_number,b.service_type services FROM bookings b LEFT JOIN payments p ON p.booking_id=b.id WHERE ".$where." ORDER BY b.created_at DESC,b.id DESC LIMIT ".$perPage." OFFSET ".$offset,$args);
 
 ?>
-<!doctype html><html lang="en" data-server-now="<?=time()?>"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Booking History | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=pref1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body>
+<!doctype html><html lang="en" data-server-now="<?=time()?>"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Booking History | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=panel1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body>
 <?php require __DIR__.'/includes/customer-nav.php'; ?>
 <main class="page-wrap"><div class="page-heading"><div><h1>Booking history</h1><p>View payment details and manage appointments before they begin.</p></div><a class="btn primary" href="booking.php">Book a visit</a></div>
 <div class="alert info"><strong>Cancellation:</strong> you can cancel a booking within <?= (int)$cutoff ?> minutes after making it, as long as it is not paid yet and has not started. After that, contact the salon.</div>
-<?php if(isset($_GET['created'])):?><div class="alert success">Booking request submitted. You will pay at the salon.</div><?php endif;?>
+<?php if(isset($_GET['created'])):?><div class="alert success">Booking request submitted.</div><?php endif;?>
 <?php if(isset($_GET['paid'])):$pb=(int)$_GET['paid'];$pr=facultyQuery($conn,'SELECT p.status FROM payments p JOIN bookings b ON b.id=p.booking_id WHERE b.id=? AND b.user_id=?',[$pb,(int)$_SESSION['user_id']]);$pst=$pr[0]['status']??'';?>
 <?php if($pst==='Paid'):?><div class="alert success" id="paidNotice"><strong>Payment received.</strong> Booking #<?=$pb?> is now <strong>Paid</strong>. Your receipt is below and was also sent by email.</div>
 <?php elseif($pst!==''):?><div class="alert info" id="paidNotice"><strong>Payment report received.</strong> Booking #<?=$pb?> changes to Paid as soon as the salon's GCash confirms it, usually within a few minutes. Please don't pay again.</div><?php endif;?>
@@ -39,8 +39,7 @@ $historyRows=facultyQuery($conn,"SELECT b.*,p.method AS p_method,p.status AS p_s
 <?php $hid=array_column($historyRows,'id');bookingTermsPrefetch($conn,$hid);qrphLatestClaimPrefetch($conn,$hid);foreach($historyRows as $b):
 $pstatus=$b['p_status']?:$b['payment_status'];$pmethod=$b['p_method']?:$b['payment_method'];
 $canCancel=customerCanCancel($conn,$b);
-$choseOnline=$pmethod==='Online'||in_array($b['p_gateway']??'manual',['paymongo','paypal','qrph_staff'],true);
-$finishPay=$choseOnline&&empty($b['amount_is_estimate'])&&in_array($b['status'],['Pending','Approved'],true)&&in_array($pstatus,['To Pay','Pending Online Payment'],true)&&strtotime($b['booking_date'].' '.$b['booking_time'])>time();
+$finishPay=in_array($b['status'],['Pending','Approved'],true)&&in_array($pstatus,['To Pay','Pending Online Payment'],true)&&strtotime($b['booking_date'].' '.$b['booking_time'])>time();
 $qrClaim=qrphLatestClaim($conn,(int)$b['id']);
 if($qrClaim&&$qrClaim['status']==='submitted')$canCancel=false;
 $terms=bookingTerms($conn,(int)$b['id']);?><tr>
@@ -53,146 +52,4 @@ $terms=bookingTerms($conn,(int)$b['id']);?><tr>
 <?php if($qrClaim&&$qrClaim['status']==='submitted'):?><a class="btn secondary small" href="qrph-payment.php?id=<?=(int)$b['id']?>">Waiting for staff verification</a><?php elseif($finishPay):?><a class="btn primary small" href="pay-online.php?id=<?=(int)$b['id']?>">Finish payment</a><?php endif;?>
 <?php if($pstatus==='Paid'):?><a class="btn ghost small" href="receipt.php?id=<?=(int)$b['id']?>">Receipt</a><?php endif;?>
 <?php if($canCancel):?><form method="post" action="backend/cancel-booking.php" class="cancel-window" data-cancel-until="<?=customerCancelDeadline($conn,$b)?>"><?=csrfInput()?><input type="hidden" name="booking_id" value="<?=(int)$b['id']?>"><button class="btn danger small" type="submit" data-confirm="Cancel this booking?" data-confirm-detail="<?=h($pstatus==='Paid'?'Your time slot is released and the salon will refund your online payment.':'Your time slot will be released.')?>" data-confirm-yes="Yes, cancel">Cancel booking</button><small class="cancel-timer" aria-live="polite"></small></form><?php endif;?>
-</div></td></tr><?php endforeach;?></tbody></table></div></div><nav aria-label="Booking history pages" class="button-row"><?php if($page>1):?><a class="btn secondary" href="?<?=h(http_build_query(['q'=>$q,'page'=>$page-1]))?>">Previous</a><?php endif;?><?php if($page<$pages):?><a class="btn secondary" href="?<?=h(http_build_query(['q'=>$q,'page'=>$page+1]))?>">Next</a><?php endif;?></nav></div></main><script src="js/site-ui.js?v=7" defer></script><style>
-#paymentConfirmDialog {
-    box-sizing: border-box;
-    width: min(480px, calc(100vw - 32px));
-    max-height: 85vh;
-    overflow-y: auto;
-    margin: auto;
-    padding: 28px;
-    border: 1px solid #d7b6bf;
-    border-radius: 22px;
-    background: #fffafb;
-    color: #38272c;
-    box-shadow: 0 24px 80px rgba(0,0,0,.25);
-}
-#paymentConfirmDialog::backdrop {
-    background: rgba(30,20,24,.6);
-}
-#paymentConfirmDialog h2 {
-    margin: 0 0 14px;
-    color: #914759;
-    font-size: 25px;
-}
-#paymentConfirmDialog p {
-    margin: 0 0 24px;
-    line-height: 1.7;
-    color: #503b42;
-}
-#paymentConfirmDialog .payment-dialog-actions {
-    display: flex;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: 12px;
-}
-#paymentConfirmDialog button {
-    min-height: 44px;
-}
-@media (max-width: 480px) {
-    #paymentConfirmDialog .payment-dialog-actions button {
-        width: 100%;
-    }
-}
-</style>
-
-<dialog id="paymentConfirmDialog"
-        aria-labelledby="paymentConfirmTitle"
-        aria-describedby="paymentConfirmDescription">
-    <h2 id="paymentConfirmTitle">Continue to payment?</h2>
-
-    <p id="paymentConfirmDescription">
-        Once paid online, customer-initiated cancellations are normally
-        non-refundable, except as required by law.
-        You will continue to <span data-pay-provider>PayMongo</span> to complete your payment.
-    </p>
-
-    <div class="payment-dialog-actions">
-        <button type="button" class="btn secondary" id="paymentGoBack">
-            Go Back
-        </button>
-        <button type="button" class="btn primary" id="paymentContinue">
-            Continue to <span data-pay-provider>PayMongo</span>
-        </button>
-    </div>
-</dialog>
-
-<script>
-(() => {
-    const dialog = document.getElementById('paymentConfirmDialog');
-    const back = document.getElementById('paymentGoBack');
-    const proceed = document.getElementById('paymentContinue');
-
-    let pendingForm = null;
-    let trigger = null;
-    let submitting = false;
-    let approved = false;
-
-    document.addEventListener('submit', event => {
-            const form = event.target.closest('form[data-payment-confirm]');
-            if (!form) return;
-            if (submitting) {
-                event.preventDefault();
-                return;
-            }
-
-            if (approved && pendingForm === form) {
-                approved = false;
-                submitting = true;
-                proceed.disabled = true;
-                back.disabled = true;
-                proceed.textContent = 'Opening payment...';
-                return;
-            }
-
-            event.preventDefault();
-
-            if (dialog.open) return;
-
-            pendingForm = form;
-            trigger = event.submitter;
-            const provider = form.action.includes('paypal') ? 'PayPal' : 'PayMongo';
-            dialog.querySelectorAll('[data-pay-provider]').forEach(n => { n.textContent = provider; });
-            dialog.showModal();
-            back.focus();
-    });
-
-    back.addEventListener('click', () => dialog.close());
-
-    dialog.addEventListener('cancel', event => {
-        if (submitting) event.preventDefault();
-    });
-
-    dialog.addEventListener('close', () => {
-        if (submitting) return;
-        pendingForm = null;
-        approved = false;
-        trigger?.focus();
-        trigger = null;
-    });
-
-    proceed.addEventListener('click', () => {
-        if (!pendingForm || submitting) return;
-
-        if (!pendingForm.reportValidity()) {
-            dialog.close();
-            return;
-        }
-
-        approved = true;
-        pendingForm.requestSubmit();
-        approved = false;
-    });
-
-    window.addEventListener('pageshow', () => {
-        submitting = false;
-        approved = false;
-        proceed.disabled = false;
-        back.disabled = false;
-        proceed.textContent = 'Continue to PayMongo';
-        if (dialog.open) dialog.close();
-        pendingForm = null;
-    });
-})();
-</script>
-<script src="js/live-search.js" defer></script></body></html>
+</div></td></tr><?php endforeach;?></tbody></table></div></div><nav aria-label="Booking history pages" class="button-row"><?php if($page>1):?><a class="btn secondary" href="?<?=h(http_build_query(['q'=>$q,'page'=>$page-1]))?>">Previous</a><?php endif;?><?php if($page<$pages):?><a class="btn secondary" href="?<?=h(http_build_query(['q'=>$q,'page'=>$page+1]))?>">Next</a><?php endif;?></nav></div></main><script src="js/site-ui.js?v=7" defer></script><script src="js/live-search.js" defer></script></body></html>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/booking-schedule-rules.php';
+require_once __DIR__ . '/service-area.php';
 
 function loadServicesByIds(mysqli|PgMysqliConnection $conn, array $ids, bool $forUpdate=false): array
 {
@@ -12,7 +13,7 @@ function loadServicesByIds(mysqli|PgMysqliConnection $conn, array $ids, bool $fo
     if (!$ids) return [];
     $placeholders = implode(',', array_fill(0, count($ids), '?'));
     $types = str_repeat('i', count($ids));
-    $sql = "SELECT id,service_name,category,price,price_max,pricing_type,duration_minutes,booking_availability,unavailable_reason FROM services WHERE status='active' AND id IN ($placeholders)" . ($forUpdate ? " FOR UPDATE" : "");
+    $sql = "SELECT id,service_name,category,price,price_max,pricing_type,duration_minutes,booking_availability,unavailable_reason,body_area FROM services WHERE status='active' AND id IN ($placeholders)" . ($forUpdate ? " FOR UPDATE" : "");
     $stmt = $conn->prepare($sql);
     $stmt->bind_param($types, ...$ids);
     $stmt->execute();

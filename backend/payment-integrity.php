@@ -8,11 +8,6 @@ function paymentIsVerified($conn,array $p,bool $allowSandbox=false): bool {
  $id=(int)$p['booking_id'];$gateway=(string)($p['gateway']??'');
  if($gateway==='manual')return in_array($p['method']??'',['Cash','Pay at Salon'],true)&&(int)($p['verified_by']??0)>0;
  if($gateway==='qrph_staff')return ($p['method']??'')==='QRPH_VERIFIED'&&qrphTablesReady($conn)&&(bool)facultyQuery($conn,"SELECT id FROM payment_claim WHERE order_id=? AND status='confirmed' AND provider_reference=? AND amount_cents IN (?,?)",[$id,(string)($p['reference_number']??''),(int)round((float)$p['amount']*100),paymentChargeCentavos((int)round((float)$p['amount']*100))]);
- if($gateway==='paymongo'){
-  $mode=paymentMode($conn,$id,$gateway);
-  if($mode!=='live'&&!($allowSandbox&&$mode==='test'))return false;
-  return (bool)facultyQuery($conn,'SELECT event_key FROM payment_webhook_events WHERE booking_id=? AND payment_id=? AND amount_centavos IN (?,?)',[$id,(string)($p['reference_number']??''),(int)round((float)$p['amount']*100),paymentChargeCentavos((int)round((float)$p['amount']*100))]);
- }
  if($gateway==='paypal'){
   if(!omgTableExists($conn,'paypal_orders'))return false;
   $o=facultyQuery($conn,"SELECT mode,amount_centavos FROM paypal_orders WHERE booking_id=? AND status='COMPLETED' AND capture_id=?",[$id,(string)($p['reference_number']??'')]);

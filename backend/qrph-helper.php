@@ -25,8 +25,9 @@ function qrphDue($conn,array $b,array $p): int {
     if($due<=0||($terms&&(int)$terms['total_centavos']!==$total)||(int)round((float)$p['amount']*100)!==$due)throw new DomainException('The fee changed. Ask the salon to reconcile it before paying.');
     return $due;
 }
-// Pay to confirm: a fixed-price booking can be paid while Pending (awaiting approval) or Approved.
-function qrphEligible(array $b,array $p): bool {return in_array($b['status'],['Pending','Approved'],true)&&empty($b['amount_is_estimate'])&&$p['status']==='To Pay'&&in_array($p['gateway'],['manual','qrph_staff'],true);}
+// Pay to confirm: a booking can be paid while Pending (awaiting approval) or Approved. Services with a price
+// range are paid at their starting price; the front desk records any difference (backend/set-final-price.php).
+function qrphEligible(array $b,array $p): bool {return in_array($b['status'],['Pending','Approved'],true)&&$p['status']==='To Pay'&&in_array($p['gateway'],['manual','qrph_staff'],true);}
 // Single salon: active receptionist and owner accounts have salon-wide review scope.
 // requireLogin rechecks current role, active state, session and staff MFA on each request.
 function qrphRequireStaff(): void {requireLogin();if(!in_array($_SESSION['role']??'',['admin','super_admin'],true)){http_response_code(403);exit('Access denied.');}}
@@ -43,7 +44,7 @@ function qrphFailure(Throwable $e,string $page): never {
  */
 function paymentDisplay(string $method, string $status, ?array $claim, bool $staff): array
 {
-    $m = $method === 'Cash' ? 'Pay at salon' : ($method === 'QRPH_VERIFIED' ? 'QR Ph' : ($method === 'Online' ? 'Pay online' : $method));
+    $m = $method === 'Cash' ? 'Cash at salon' : ($method === 'QRPH_VERIFIED' ? 'QR Ph' : ($method === 'Online' ? 'Pay online' : $method));
     if ($status === 'To Pay' && $claim) {
         if ($claim['status'] === 'submitted') return ['QR Ph', $staff ? 'Paid by customer, to check' : 'Sent, waiting for salon check'];
         if ($claim['status'] === 'rejected') return ['QR Ph', $staff ? 'Payment not found' : 'Payment not found, see note'];

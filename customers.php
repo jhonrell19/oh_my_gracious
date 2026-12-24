@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/db.php';require_once __DIR__.'/backend/csrf.php';require_once __DIR__.'/backend/faculty.php';requireRegularAdmin();   // customer list: front desk only (panel revision)
+require_once __DIR__.'/backend/authorization.php';require_once __DIR__.'/backend/person-rules.php';require_once __DIR__.'/backend/db.php';require_once __DIR__.'/backend/csrf.php';require_once __DIR__.'/backend/faculty.php';requireRegularAdmin();   // customer list: front desk only (panel revision)
 $error='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
     verifyCsrf();
@@ -9,7 +9,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $allergies=trim((string)($_POST['allergy_notes']??''));
     $tech=($_POST['preferred_technician_id']??'')!==''?(int)$_POST['preferred_technician_id']:null;
     $back=(string)($_POST['return']??'');$back=preg_match('/^[a-z0-9=&%+._-]*$/i',$back)?$back:'';
-    if($id<=0||!$phone)$error='Enter an 11-digit mobile number starting with 09.';
+    $phoneProblem=mobileNumberProblem((string)($_POST['phone_number']??''));
+    if($id<=0||!$phone||$phoneProblem!==null)$error='Mobile number: '.($phoneProblem??'Enter all 11 digits.');
     elseif($allergies==='')$error='Allergies are required. Enter N/A if the customer has none.';
     else{
         // role='user' keeps staff from editing owner or front desk accounts here.
@@ -36,7 +37,7 @@ if($customers){$ids=array_map(fn($c)=>(int)$c['id'],$customers);
 $techs=$conn->query("SELECT id,full_name FROM technicians WHERE status='active' ORDER BY full_name")->fetch_all(MYSQLI_ASSOC);
 $keep=http_build_query(array_filter(['q'=>$q,'page'=>$page>1?$page:null]));
 ?>
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Customers | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=pref1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body<?=$error!==''&&!empty($_POST['user_id'])?' data-reopen="customer-'.(int)$_POST['user_id'].'"':''?>>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Customers | Oh My Gracious</title><link rel="stylesheet" href="css/style.css?v=panel1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head><body<?=$error!==''&&!empty($_POST['user_id'])?' data-reopen="customer-'.(int)$_POST['user_id'].'"':''?>>
 <?php if(isSuperAdmin())require __DIR__.'/includes/owner-nav.php';else require __DIR__.'/includes/frontdesk-nav.php';?>
 <main class="page-wrap">
 <div class="page-heading"><div><h1>Customers</h1><p>Select a customer to see their details, allergies and recent visits.</p></div></div>
@@ -63,7 +64,7 @@ $keep=http_build_query(array_filter(['q'=>$q,'page'=>$page>1?$page:null]));
 <div class="record-head"><div><h2 id="customer-<?=$cid?>-title"><?=h($c['full_name'])?></h2><p class="muted"><?=h($c['email'])?><br>Customer since <?=h(date('F Y',strtotime((string)$c['created_at'])))?>. <?=(int)$c['completed_count']?> completed <?=(int)$c['completed_count']===1?'visit':'visits'?>.</p></div><button type="button" class="dialog-close" data-close-dialog aria-label="Close">×</button></div>
 <form method="post" class="record-form"><?php if($error!==''&&(int)($_POST['user_id']??0)===$cid):?><p class="alert error" role="alert"><?=h($error)?></p><?php endif;?><?=csrfInput()?><input type="hidden" name="user_id" value="<?=$cid?>"><input type="hidden" name="return" value="<?=h($keep)?>">
 <div class="form-grid two">
-<div class="field"><label for="phone-<?=$cid?>">Mobile number</label><input id="phone-<?=$cid?>" name="phone_number" inputmode="numeric" pattern="09[0-9]{9}" maxlength="11" required value="<?=h($c['phone_number'])?>"></div>
+<div class="field"><label for="phone-<?=$cid?>">Mobile number</label><input id="phone-<?=$cid?>" name="phone_number" inputmode="numeric" maxlength="17" data-ph-mobile required value="<?=h(localPhone($c['phone_number']))?>"></div>
 <div class="field"><label for="tech-<?=$cid?>">Preferred technician</label><select id="tech-<?=$cid?>" name="preferred_technician_id"><option value="">No preference</option><?php foreach($techs as $t):?><option value="<?=(int)$t['id']?>" <?=(int)$c['preferred_technician_id']===(int)$t['id']?'selected':''?>><?=h($t['full_name'])?></option><?php endforeach;?></select></div>
 <div class="field span-2"><label for="allergy-<?=$cid?>">Allergies or sensitivities</label><textarea id="allergy-<?=$cid?>" name="allergy_notes" rows="2" required placeholder="Enter N/A if none"><?=h($c['allergy_notes'])?></textarea></div>
 <div class="field span-2"><label for="prefs-<?=$cid?>">Nail preferences</label><textarea id="prefs-<?=$cid?>" name="nail_preferences" rows="2"><?=h($c['nail_preferences'])?></textarea></div>
@@ -76,4 +77,4 @@ $keep=http_build_query(array_filter(['q'=>$q,'page'=>$page>1?$page:null]));
 </dialog>
 <?php endforeach;?>
 </main>
-<script src="js/record-dialogs.js?v=2" defer></script><script src="js/site-ui.js?v=7" defer></script></body></html>
+<script src="js/record-dialogs.js?v=2" defer></script><script src="js/phone-field.js?v=1" defer></script><script src="js/site-ui.js?v=7" defer></script></body></html>

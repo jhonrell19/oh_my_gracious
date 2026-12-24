@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Account | Oh My Gracious</title>
-  <link rel="stylesheet" href="css/style.css?v=pref1">
+  <link rel="stylesheet" href="css/style.css?v=panel1">
   <link rel="stylesheet" href="css/auth-panel.css?v=1">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/assets/favicon-32.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"></head>
 <body class="auth-body">
@@ -55,10 +55,12 @@
     <div id="registerForm" class="hidden">
       <fieldset class="form-section"><legend>About you</legend>
       <div class="form-grid two">
-        <div class="field"><label for="registerFirstName">First name</label><input id="registerFirstName" type="text" autocomplete="given-name" maxlength="80" required></div>
-        <div class="field"><label for="registerLastName">Last name</label><input id="registerLastName" type="text" autocomplete="family-name" maxlength="80" required></div>
+        <div class="field"><label for="registerFirstName">First name</label><input id="registerFirstName" type="text" autocomplete="given-name" maxlength="60" required></div>
+        <div class="field"><label for="registerMiddleName">Middle name <span class="optional">leave blank if none</span></label><input id="registerMiddleName" type="text" autocomplete="additional-name" maxlength="60"></div>
+        <div class="field"><label for="registerLastName">Last name</label><input id="registerLastName" type="text" autocomplete="family-name" maxlength="60" required></div>
+        <div class="field"><label for="registerSuffix">Suffix <span class="optional">optional</span></label><select id="registerSuffix" autocomplete="honorific-suffix"><option value="">None</option><option>Jr.</option><option>Sr.</option><option>II</option><option>III</option><option>IV</option><option>V</option></select></div>
         <div class="field"><label for="registerEmail">Email</label><input id="registerEmail" type="email" autocomplete="email" required></div>
-        <div class="field"><label for="registerPhone">Mobile number</label><input id="registerPhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="09XXXXXXXXX" maxlength="11" minlength="11" pattern="09[0-9]{9}" title="Enter an 11-digit Philippine mobile number starting with 09" required></div>
+        <div class="field"><label for="registerPhone">Mobile number</label><input id="registerPhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="09XXXXXXXXX" maxlength="17" data-ph-mobile required></div>
       </div></fieldset>
       <fieldset class="form-section"><legend>Password</legend>
       <div class="form-grid two">
@@ -86,6 +88,6 @@
   </div>
 </main>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="js/auth.js?v=20261221-reg"></script>
+<script src="js/phone-field.js?v=1"></script><script src="js/auth.js?v=20261224-panel"></script>
 <script src="js/site-ui.js?v=7" defer></script><script src="js/password-strength.js?v=2" defer></script></body>
 </html>
